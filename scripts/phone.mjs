@@ -19,7 +19,7 @@ const LOCAL_URL = `http://localhost:${PORT}`;
 const CHROME = 'com.android.chrome';
 
 function adb(...args) {
-  return execFileSync('adb', args, { encoding: 'utf8' }).trim();
+  return execFileSync('adb', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
 function fail(msg) {
@@ -48,6 +48,16 @@ function warnIfLocked() {
   if (/isKeyguardShowing=true/.test(win)) {
     console.warn('⚠ Téléphone verrouillé : déverrouille-le, la page s\'affichera ensuite.');
   }
+}
+
+// Chrome en arrière-plan ne produit plus d'images : la capture bloquerait.
+// monkey relance la tâche existante de Chrome (sans recharger l'onglet).
+function bringChromeToFront() {
+  const focus = adb('shell', 'dumpsys', 'window').match(/mCurrentFocus=.*/)?.[0] ?? '';
+  if (focus.includes(CHROME)) return;
+  console.log('Chrome n\'est pas au premier plan : je l\'y ramène.');
+  adb('shell', 'monkey', '-p', CHROME, '-c', 'android.intent.category.LAUNCHER', '1');
+  execFileSync('sleep', ['1']);
 }
 
 function open(url = LOCAL_URL) {
@@ -84,6 +94,7 @@ async function pickPage(browser, urlPrefix) {
 async function inspect({ wait, url }) {
   checkDevice();
   warnIfLocked();
+  bringChromeToFront();
   adb('forward', `tcp:${CDP_PORT}`, 'localabstract:chrome_devtools_remote');
   let browser;
   try {

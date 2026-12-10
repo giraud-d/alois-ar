@@ -12,7 +12,7 @@ Le projet avance **jalon par jalon**, selon un plan validé : `doc/Workflow_jalo
 ## Contraintes
 
 - Site 100 % statique sans build : HTML + modules JS natifs, `three` et `mind-ar` via importmap CDN.
-- Seul `site/` est publié (Cloudflare Pages, output directory `site`). Outillage de dev (Node, Playwright, scripts) hors de `site/`.
+- Seul `site/` est publié (Cloudflare Workers en fichiers statiques, `assets.directory` de `wrangler.jsonc`). Outillage de dev (Node, Playwright, scripts) hors de `site/`.
 - Android + Chrome d'abord. iPhone reporté au jalon 9 : pas d'iPhone pour tester.
 - Vidéos MP4 H.264, sans son, 1080 px grand côté, < 8 Mo, même ratio que `ref.jpg`.
 - Pas de WebXR, pas de backend, pas d'interface d'administration.
@@ -31,15 +31,20 @@ L'utilisateur garde : les fichiers d'Aloïs, les gestes sur le téléphone, le d
 | --- | --- |
 | `npm run serve` | Sert `site/` sur `http://localhost:8080` (à lancer en arrière-plan) |
 | `npm run phone [-- <url>]` | `adb reverse tcp:8080`, réveille l'écran, ouvre l'URL (défaut `http://localhost:8080`) dans Chrome sur le téléphone, toujours dans le même onglet |
-| `npm run phone:inspect [-- --wait=N --url=<préfixe>]` | Se connecte en CDP à l'onglet du projet (localhost:8080 ou `*.pages.dev`), affiche la console (messages antérieurs marqués `[avant]`, puis N s d'écoute, 10 par défaut) et enregistre `reports/phone.png` |
+| `npm run phone:inspect [-- --wait=N --url=<préfixe>]` | Se connecte en CDP à l'onglet du projet (localhost:8080 ou `*.workers.dev`), ramène Chrome au premier plan si besoin, affiche la console (messages antérieurs marqués `[avant]`, puis N s d'écoute, 10 par défaut) et enregistre `reports/phone.png` |
 
 ## Infos de déploiement
 
-À compléter au jalon 0 : dépôt GitHub, nom du projet Cloudflare Pages, URL `*.pages.dev`. Au jalon 7 : URL de production.
+- Dépôt GitHub : `giraud-d/alois-ar` (privé), branche de production `main`.
+- Cloudflare : Worker `alois-ar` (Workers Builds, fichiers statiques), déployé à chaque push.
+- Production : `https://alois-ar.giraud-d.workers.dev` (domaine personnalisé au jalon 7).
+- Preview d'une branche : `https://<branche>-alois-ar.giraud-d.workers.dev`, ou l'URL donnée dans les check-runs du commit.
 
 ## Pièges et réglages appris
 
 - Téléphone de test : Pixel 9a, Android 17. Brave y est aussi installé : toujours cibler Chrome explicitement (`-p com.android.chrome`).
 - `npm run phone` ne fait rien de visible tant que le téléphone est verrouillé : le script le signale, il faut demander à l'utilisateur de le déverrouiller.
-- `phone:inspect` refuse de lire un onglet hors projet (le Chrome du téléphone contient des onglets personnels). La capture d'un onglet en arrière-plan bloque : le script le ramène au premier plan.
+- `phone:inspect` refuse de lire un onglet hors projet (le Chrome du téléphone contient des onglets personnels).
+- Si Chrome n'est pas l'appli au premier plan, l'onglet se dit `visible` mais la capture bloque : le script ramène Chrome au premier plan (`monkey`, sans recharger la page).
+- Le dashboard Cloudflare ne propose plus de créer un projet Pages : tout passe par Workers + `wrangler.jsonc`. Ne pas suivre de doc qui parle de `pages.dev`.
 - `getUserMedia` sans contrainte de taille donne 480×640 sur le Pixel : préciser `width`/`height` si une meilleure résolution est utile.

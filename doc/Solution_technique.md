@@ -7,7 +7,7 @@ Document de référence technique. Le besoin est décrit dans `Cadrage_Animation
 - **Le plus simple possible.** Site 100 % statique, sans build, sans framework, sans bundler.
 - **Android + Chrome d'abord.** Safari iPhone viendra après, dans un jalon dédié.
 - **Aucun backend, aucune interface d'administration.** Les tableaux sont des fichiers dans le dépôt.
-- **Un push = un déploiement.** Cloudflare Pages déploie depuis GitHub.
+- **Un push = un déploiement.** Cloudflare (Workers Builds) déploie depuis GitHub.
 - **Claude fait tout ce qui est automatisable** (git, GitHub, encodage, génération des cibles, pilotage du téléphone par USB). Le déroulé est dans `Workflow_jalons.md` et le skill `.claude/skills/jalon/`.
 
 ## Stack
@@ -20,7 +20,7 @@ Document de référence technique. Le besoin est décrit dans `Cadrage_Animation
 | Code du site | HTML + modules JS natifs (`<script type="module">`) | Pas de TypeScript, pas de build |
 | Outillage de dev | Node pour Playwright et les scripts (`package.json` à la racine), `adb` pour le téléphone | N'est jamais déployé |
 | Vidéos | MP4 H.264, sans son, 1080 px grand côté, `faststart`, < 8 Mo | Encodées avec ffmpeg depuis le master d'Aloïs |
-| Hébergement | Cloudflare Pages, connecté au dépôt GitHub | HTTPS automatique, une URL de preview par branche |
+| Hébergement | Cloudflare Workers en fichiers statiques (`wrangler.jsonc` → `site/`), connecté au dépôt GitHub | HTTPS automatique, une URL de preview par branche. Le dashboard ne propose plus de créer un projet Pages (constaté au jalon 0) |
 | Domaine | Sous-domaine du domaine d'Aloïs déjà sur Cloudflare, ex. `ar.alois-lamotte.com` | À confirmer avec Aloïs (question ouverte du cadrage) |
 
 Importmap de départ (versions à vérifier au jalon 1) :
@@ -39,7 +39,7 @@ Importmap de départ (versions à vérifier au jalon 1) :
 
 ## Arborescence
 
-Seul le dossier `site/` est publié par Cloudflare Pages. Tout le reste (docs, outils, tests, masters) reste hors ligne.
+Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrangler.jsonc`). Tout le reste (docs, outils, tests, masters) reste hors ligne.
 
 **Circuit des fichiers d'Aloïs** : l'utilisateur dépose la photo de référence et la vidéo (MP4, ProRes ou séquence PNG) dans `inbox/<slug>/`. Claude encode, renomme et place le résultat dans `site/assets/paintings/<slug>/` (`ref.jpg`, `loop.mp4`), puis met à jour `paintings.json` et `targets.mind`.
 
@@ -147,21 +147,30 @@ Secours manuel : `chrome://inspect/#devices` sur le PC, « Port forwarding » `8
 
 Le `.y4m` est généré par ffmpeg depuis `ref.jpg` (léger zoom et déplacement). Le test vérifie que le tableau est détecté et que la vidéo joue. Il permet à Claude de vérifier son travail sans le téléphone.
 
-## Cloudflare Pages
+## Cloudflare Workers (fichiers statiques)
 
-| Réglage | Valeur |
+Worker `alois-ar` sans code, qui ne sert que des fichiers. Config dans `wrangler.jsonc` à la racine :
+
+```jsonc
+{ "name": "alois-ar", "compatibility_date": "2026-10-01", "assets": { "directory": "./site" } }
+```
+
+| Réglage (dashboard, Workers Builds) | Valeur |
 | --- | --- |
-| Source | Dépôt GitHub du projet |
-| Production branch | `main` |
-| Framework preset | None |
-| Build command | *(vide)* |
-| Build output directory | `site` |
-| Custom domain | `ar.alois-lamotte.com` (ou autre sous-domaine, DNS créé automatiquement car la zone est déjà sur Cloudflare) |
+| Source | Dépôt GitHub `giraud-d/alois-ar` |
+| Branche de production | `main` |
+| Commande de build | *(vide)* |
+| Commande de déploiement | `npx wrangler deploy` |
+| Commande d'aperçu | `npx wrangler versions upload` |
+| Builds d'aperçu | activés |
+| Cloudflare Access | désactivé |
+| Custom domain | `ar.alois-lamotte.com` (ou autre sous-domaine) : Worker → Paramètres → Domaines et routes → Ajouter un domaine personnalisé (jalon 7) |
 
-- **Production** : chaque push sur `main` déploie sur le domaine.
-- **Preview** : chaque push sur une autre branche déploie sur `https://<branche>.<projet>.pages.dev`, en HTTPS. Pratique pour tester en 4G avant de fusionner.
+- **Production** : chaque push sur `main` déploie sur `https://alois-ar.giraud-d.workers.dev` (puis sur le domaine).
+- **Preview** : chaque push sur une autre branche publie une version avec un alias de branche : `https://<branche>-alois-ar.giraud-d.workers.dev`, en HTTPS. Pratique pour tester en 4G avant de fusionner.
+- **Contrôle local** : `npx wrangler deploy --dry-run` liste les fichiers qui seraient publiés (sans compte).
 - **Qui fait quoi** : la connexion du dépôt (jalon 0) et le domaine personnalisé (jalon 7) se font une fois dans le dashboard, par l'utilisateur. Ensuite Claude pousse les branches, récupère l'URL de preview dans les check-runs GitHub du commit (`gh api repos/{owner}/{repo}/commits/{sha}/check-runs`) et fusionne dans `main` après accord.
-- **Limite** : 25 Mo par fichier, largement au-dessus des vidéos (< 8 Mo).
+- **Limite** : 25 Mo par fichier (fichiers statiques Workers), largement au-dessus des vidéos (< 8 Mo).
 
 `site/_headers` :
 

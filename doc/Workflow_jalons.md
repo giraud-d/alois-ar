@@ -16,7 +16,7 @@ Claude fait tout ce qui peut être automatisé : git (branches, commits, push, f
 | Début de session | Valider le plan proposé par Claude |
 | Vérification | Brancher le téléphone, accepter la caméra, viser le tableau, dire à Claude ce que tu vois |
 | Fin de jalon | Tester la preview en 4G, accepter ou non la fusion dans `main` (mise en production) |
-| Une seule fois | Installer les outils système (`sudo`), connecter Cloudflare Pages au dépôt, ajouter le domaine |
+| Une seule fois | Installer les outils système (`sudo`), connecter Cloudflare au dépôt, ajouter le domaine |
 
 Pour quitter une session avant la fin, dis-le à Claude : il commite, note l'avancement dans le Suivi, et la prochaine session reprendra là.
 
@@ -31,7 +31,7 @@ Pour quitter une session avant la fin, dis-le à Claude : il commite, note l'ava
   - Pas de fenêtre ? Débrancher et rebrancher l'écran déverrouillé. Sinon : Options pour les développeurs → « Révoquer les autorisations de débogage USB », puis rebrancher.
   - Dans `chrome://inspect` sur le PC, décocher « Discover USB devices » : Chrome se dispute le téléphone avec `adb`.
 
-Cloudflare Pages ne fait **pas** partie de la préparation : le dépôt GitHub n'existe pas encore. Claude le crée au jalon 0, puis s'arrête pour que tu connectes Cloudflare.
+Cloudflare ne fait **pas** partie de la préparation : le dépôt GitHub n'existe pas encore. Claude le crée au jalon 0, puis s'arrête pour que tu connectes Cloudflare.
 
 ---
 
@@ -44,13 +44,13 @@ Cloudflare Pages ne fait **pas** partie de la préparation : le dépôt GitHub n
 - [Claude] Vérifier les outils (`node`, `ffmpeg`, `adb`, `gh auth status`) et signaler ce qui manque.
 - [Claude] `git init`, `.gitignore`, arborescence, page caméra, `site/_headers`, `package.json`, Playwright, scripts téléphone, compléter `CLAUDE.md`.
 - [Claude] Créer le dépôt GitHub privé et pousser `main`, puis **s'arrêter** et te demander de connecter Cloudflare.
-- [Toi] Une fois le dépôt créé, connecter Cloudflare Pages au dépôt : Workers & Pages → Create → Pages → Connect to Git → le dépôt. Réglages : branche `main`, preset None, build command vide, output directory `site`.
-- [Claude] Vérifier le déploiement (`curl` sur l'URL `*.pages.dev`) et noter le nom du projet Pages dans `CLAUDE.md`.
+- [Toi] Une fois le dépôt créé, connecter Cloudflare au dépôt : Workers & Pages → Créer → importer le dépôt (Workers Builds ; la création d'un projet Pages n'est plus proposée). Réglages : build vide, déploiement `npx wrangler deploy`, aperçu `npx wrangler versions upload`, builds d'aperçu activés. `wrangler.jsonc` publie `site/`.
+- [Claude] Vérifier le déploiement (`curl` sur l'URL `*.workers.dev`) et noter le nom du Worker dans `CLAUDE.md`.
 
 **Brief**
 > Mets en place le socle. `.gitignore` : `masters/`, `inbox/`, `node_modules/`, `test-results/`, `reports/`, `*.y4m`. Arborescence de Solution_technique.md. `site/index.html` affiche le flux de la caméra arrière en plein écran avec un bouton Commencer. `site/_headers`. `package.json` (outillage de dev uniquement) avec Playwright en devDependency et les scripts `serve`, `phone` et `phone:inspect`. `scripts/phone.mjs` : `phone` fait `adb reverse tcp:8080 tcp:8080` puis ouvre `http://localhost:8080` dans Chrome sur le téléphone (`adb shell am start`) ; `phone:inspect` fait `adb forward` vers `localabstract:chrome_devtools_remote`, se connecte en CDP avec Playwright à l'onglet ouvert, affiche les logs de console des 10 dernières secondes et enregistre une capture dans `reports/phone.png`. Complète `CLAUDE.md` (section Commandes). Crée le dépôt GitHub privé avec `gh repo create --private --source . --push`.
 
-**Critère de fin** : la caméra s'affiche sur le téléphone en local (ouverte par `npm run phone`) **et** sur l'URL `*.pages.dev`, et `npm run phone:inspect` renvoie une capture.
+**Critère de fin** : la caméra s'affiche sur le téléphone en local (ouverte par `npm run phone`) **et** sur l'URL `*.workers.dev`, et `npm run phone:inspect` renvoie une capture.
 
 ---
 
@@ -132,7 +132,7 @@ Cloudflare Pages ne fait **pas** partie de la préparation : le dépôt GitHub n
 ## Jalon 7 – Mise en ligne et QR code
 
 **Prérequis**
-- [Toi] Confirmer avec Aloïs le sous-domaine (ex. `ar.alois-lamotte.com`), puis l'ajouter dans Cloudflare → projet Pages → Custom domains.
+- [Toi] Confirmer avec Aloïs le sous-domaine (ex. `ar.alois-lamotte.com`), puis l'ajouter dans Cloudflare → Worker `alois-ar` → Paramètres → Domaines et routes → Ajouter un domaine personnalisé.
 
 **Brief**
 > Mise en ligne. Écran de chargement pendant le démarrage de MindAR (chargement de targets.mind et des libs). `npm run qr -- <url>` génère un QR code SVG imprimable avec le texte « Flashe-moi », dans `print/` (hors de `site/`). Vérifie avec `curl` sur le domaine de production les en-têtes de cache des vidéos et de targets.mind, et que seuls les fichiers de `site/` sont publiés. Note l'URL de production dans CLAUDE.md.
@@ -171,7 +171,7 @@ Cloudflare Pages ne fait **pas** partie de la préparation : le dépôt GitHub n
 
 | Jalon | État | Branche | Notes |
 | --- | --- | --- | --- |
-| 0 – Socle | 🔄 | `main` | |
+| 0 – Socle | ✅ | `main` | Dépôt `giraud-d/alois-ar` (privé). Hébergement passé de Pages à **Workers en fichiers statiques** (`wrangler.jsonc`), le dashboard ne proposant plus Pages : prod `https://alois-ar.giraud-d.workers.dev`. Caméra vérifiée sur Pixel 9a en local et en prod. `phone:inspect` ramène Chrome au premier plan (sinon la capture bloque). Caméra par défaut en 480×640. |
 | 1 – Démo un tableau | ☐ | | |
 | 2 – Test fausse caméra | ☐ | | |
 | 3 – Reconnaissance | ☐ | | |

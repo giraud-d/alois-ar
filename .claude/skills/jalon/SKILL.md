@@ -59,7 +59,7 @@ Avant que le jalon 0 fournisse ces scripts, guide l'utilisateur via `chrome://in
 ### 7. Preview et clôture
 
 1. Mets à jour le Suivi : ✅ et notes (réglages retenus, verdicts, écarts, idées reportées). Ajoute à `CLAUDE.md` uniquement les pièges et réglages utiles aux sessions suivantes, ce que le code ne dit pas déjà. Si un choix technique a changé, mets à jour `doc/Solution_technique.md`. Commite.
-2. Pousse la branche. Récupère l'URL de preview Cloudflare dans les check-runs du commit (`gh api repos/{owner}/{repo}/commits/{sha}/check-runs`), sinon construis-la : `https://<branche>.<projet>.pages.dev`. Vérifie avec `curl -I` qu'elle répond.
+2. Pousse la branche. Récupère l'URL de preview Cloudflare dans les check-runs du commit (`gh api repos/{owner}/{repo}/commits/{sha}/check-runs`), sinon construis-la : `https://<branche>-alois-ar.giraud-d.workers.dev` (alias de branche Workers). Vérifie avec `curl -I` qu'elle répond.
 3. Donne l'URL à l'utilisateur pour un test en 4G, et demande-lui s'il veut fusionner dans `main`, ce qui déploie en production.
 4. Après son accord : `git switch main && git merge --no-ff jalon-N-<slug> && git push`.
 
