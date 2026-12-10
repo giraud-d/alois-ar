@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Les tableaux d'Aloïs</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #000;
+      color: #fff;
+      font-family: system-ui, sans-serif;
+      overflow: hidden;
+    }
+    #camera {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    #accueil {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.5rem;
+      padding: 2rem;
+      text-align: center;
+    }
+    #accueil[hidden] { display: none; }
+    #commencer {
+      font: inherit;
+      font-size: 1.25rem;
+      padding: 0.9rem 2.2rem;
+      border: 0;
+      border-radius: 999px;
+      background: #fff;
+      color: #000;
+    }
+    #message { max-width: 22rem; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <video id="camera" autoplay muted playsinline></video>
+  <div id="accueil">
+    <button id="commencer" type="button">Commencer</button>
+    <p id="message" role="status"></p>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
