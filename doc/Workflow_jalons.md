@@ -172,7 +172,7 @@ Cloudflare ne fait **pas** partie de la préparation : le dépôt GitHub n'exist
 | Jalon | État | Branche | Notes |
 | --- | --- | --- | --- |
 | 0 – Socle | ✅ | `main` | Dépôt `giraud-d/alois-ar` (privé). Hébergement passé de Pages à **Workers en fichiers statiques** (`wrangler.jsonc`), le dashboard ne proposant plus Pages : prod `https://alois-ar.giraud-d.workers.dev`. Caméra vérifiée sur Pixel 9a en local et en prod. `phone:inspect` ramène Chrome au premier plan (sinon la capture bloque). Caméra par défaut en 480×640. |
-| 1 – Démo un tableau | ☐ | | |
+| 1 – Démo un tableau | 🔄 | `jalon-1-demo` | |
 | 2 – Test fausse caméra | ☐ | | |
 | 3 – Reconnaissance | ☐ | | |
 | 4 – Multi-tableaux | ☐ | | |
