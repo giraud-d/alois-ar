@@ -27,7 +27,11 @@ L'utilisateur garde : les fichiers d'Aloïs, les gestes sur le téléphone, le d
 
 ## Commandes
 
-À compléter au jalon 0 (voir `package.json`).
+| Commande | Effet |
+| --- | --- |
+| `npm run serve` | Sert `site/` sur `http://localhost:8080` (à lancer en arrière-plan) |
+| `npm run phone [-- <url>]` | `adb reverse tcp:8080`, réveille l'écran, ouvre l'URL (défaut `http://localhost:8080`) dans Chrome sur le téléphone, toujours dans le même onglet |
+| `npm run phone:inspect [-- --wait=N --url=<préfixe>]` | Se connecte en CDP à l'onglet du projet (localhost:8080 ou `*.pages.dev`), affiche la console (messages antérieurs marqués `[avant]`, puis N s d'écoute, 10 par défaut) et enregistre `reports/phone.png` |
 
 ## Infos de déploiement
 
@@ -35,4 +39,7 @@ L'utilisateur garde : les fichiers d'Aloïs, les gestes sur le téléphone, le d
 
 ## Pièges et réglages appris
 
-À compléter au fil des jalons.
+- Téléphone de test : Pixel 9a, Android 17. Brave y est aussi installé : toujours cibler Chrome explicitement (`-p com.android.chrome`).
+- `npm run phone` ne fait rien de visible tant que le téléphone est verrouillé : le script le signale, il faut demander à l'utilisateur de le déverrouiller.
+- `phone:inspect` refuse de lire un onglet hors projet (le Chrome du téléphone contient des onglets personnels). La capture d'un onglet en arrière-plan bloque : le script le ramène au premier plan.
+- `getUserMedia` sans contrainte de taille donne 480×640 sur le Pixel : préciser `width`/`height` si une meilleure résolution est utile.
