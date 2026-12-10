@@ -70,6 +70,7 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 │   ├── build-targets.mjs         # paintings → targets.mind (jalon 1, étendu au jalon 6)
 │   ├── make-fixtures.mjs         # ref.jpg → .y4m de la fausse caméra (jalon 2)
 │   ├── check-targets.mjs         # analyse de reconnaissance des photos (jalon 3)
+│   ├── lib/mindar-compiler.mjs   # Compiler MindAR dans Chromium, partagé par build- et check-targets
 │   └── add-painting.mjs …        # ajout / retrait d'un tableau (jalon 6)
 ├── playwright.config.mjs         # tests e2e (jalon 2)
 ├── tests/                        # Playwright avec fausse caméra (jalon 2), fixtures/*.y4m générés
@@ -132,6 +133,8 @@ ffmpeg -i loop.mp4 -vf "select='not(mod(n\,3))',setpts=N/TB,format=gbrp,tmedian=
 ## Génération de `targets.mind`
 
 Générée par Claude dès le jalon 1 avec `scripts/build-targets.mjs` : le `Compiler` de MindAR exécuté dans Chromium piloté par Playwright compile les `ref.jpg` dans l'ordre de `paintings.json` (`npm run build-targets`) et affiche les points de détection et de suivi. Il compile déjà tous les tableaux listés ; le jalon 6 l'appelle depuis `add-painting`.
+
+**Analyse de reconnaissance** (`npm run check-targets`, jalon 3) : compile chaque photo de `inbox/*/` ramenée à 1080 px de grand côté, mesure la couverture des points de détection (grille 10×10 du détecteur) et le nombre et la couverture (grille 4×4) des points de suivi à 128 px, donne un verdict OK / limite / échec et dessine les points dans `reports/check-targets/`. Seuils et justification dans le Suivi de `Workflow_jalons.md`.
 
 Secours manuel : l'[outil en ligne de MindAR](https://hiukim.github.io/mind-ar-js-doc/tools/compile).
 
