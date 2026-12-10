@@ -1,0 +1,8 @@
+// Cloudflare Workers, fichiers statiques uniquement : seul site/ est publié.
+{
+  "name": "alois-ar",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./site"
+  }
+}

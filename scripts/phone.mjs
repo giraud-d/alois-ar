@@ -66,11 +66,11 @@ async function pickPage(browser, urlPrefix) {
   if (pages.length === 0) fail('Aucun onglet ouvert dans Chrome sur le téléphone.');
   const wanted = urlPrefix
     ? (u) => u.startsWith(urlPrefix)
-    : (u) => u.startsWith(LOCAL_URL) || u.includes('.pages.dev');
+    : (u) => u.startsWith(LOCAL_URL) || u.includes('.workers.dev') || u.includes('.pages.dev');
   const candidates = pages.filter((p) => wanted(p.url()));
   // On ne lit jamais un onglet sans rapport avec le projet.
   if (candidates.length === 0) {
-    fail(`Aucun onglet du projet (${urlPrefix ?? `${LOCAL_URL} ou *.pages.dev`}). Lance d'abord npm run phone.`);
+    fail(`Aucun onglet du projet (${urlPrefix ?? `${LOCAL_URL}, *.workers.dev ou *.pages.dev`}). Lance d'abord npm run phone.`);
   }
   // Préfère l'onglet au premier plan, sinon l'y ramène (la capture d'un onglet masqué bloque).
   for (const p of candidates) {
