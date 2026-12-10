@@ -1,0 +1,25 @@
+// La fausse caméra filme le tableau : il est détecté et sa vidéo joue.
+import { test, expect } from '@playwright/test';
+import { espionner, fausseCamera, relayerConsole, videosLues } from './camera.mjs';
+
+test.use(fausseCamera('un-printemps-sans-nom'));
+
+test('détecte le tableau et lit sa vidéo', async ({ page }) => {
+  relayerConsole(page);
+  await espionner(page);
+  await page.goto('/');
+  const body = page.locator('body');
+  await expect(body).toHaveAttribute('data-state', 'accueil');
+
+  await page.getByRole('button', { name: 'Commencer' }).click();
+
+  await expect(body).toHaveAttribute('data-state', 'trouve');
+  await expect(body).toHaveAttribute('data-target', '0');
+  await expect(body).toHaveAttribute('data-video', 'playing');
+
+  // La vidéo du tableau avance vraiment (pas seulement l'événement « playing »).
+  const [video] = await videosLues(page);
+  expect(video.src).toBe('/assets/paintings/un-printemps-sans-nom/loop.mp4');
+  await expect.poll(async () => (await videosLues(page))[0].currentTime)
+    .toBeGreaterThan(video.currentTime + 0.5);
+});
