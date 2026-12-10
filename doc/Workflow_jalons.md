@@ -173,7 +173,7 @@ Cloudflare ne fait **pas** partie de la préparation : le dépôt GitHub n'exist
 | --- | --- | --- | --- |
 | 0 – Socle | ✅ | `main` | Dépôt `giraud-d/alois-ar` (privé). Hébergement passé de Pages à **Workers en fichiers statiques** (`wrangler.jsonc`), le dashboard ne proposant plus Pages : prod `https://alois-ar.giraud-d.workers.dev`. Caméra vérifiée sur Pixel 9a en local et en prod. `phone:inspect` ramène Chrome au premier plan (sinon la capture bloque). Caméra par défaut en 480×640. |
 | 1 – Démo un tableau | ✅ | `jalon-1-demo` | three **0.160.0** + mind-ar 1.2.5 (three ≤ 0.161 obligatoire, cf. CLAUDE.md). La photo fournie (`detail-1`) était un gros plan : `ref.jpg` = **médiane temporelle de la vidéo** (toile fixe sans les touches mobiles), ratio identique par construction. Vidéo 956×1080, **24 i/s gardés** (cadence source, pas de 30 forcé), 1,8 Mo. `targets.mind` 783 Ko : détection 500 points (plafond du détecteur), suivi 51 / 32. `paintings.json` créé dès ce jalon (1 entrée). Vérifié sur Pixel 9a (écran du PC) : apparition, suivi, pause ; **ça tremble** → jalon 5. Caméra MindAR en 480×640. |
-| 2 – Test fausse caméra | ☐ | | |
+| 2 – Test fausse caméra | 🔄 | `jalon-2-test-camera` | |
 | 3 – Reconnaissance | ☐ | | |
 | 4 – Multi-tableaux | ☐ | | |
 | 5 – Guidage et stabilité | ☐ | | |
