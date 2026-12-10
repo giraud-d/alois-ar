@@ -1,0 +1,192 @@
+# Workflow – Jalons du projet
+
+Plan validé du projet, à exécuter dans l'ordre, **un jalon par session Claude Code (Opus 5.5)**. La solution technique est dans `Solution_technique.md`, le besoin dans `Cadrage_Animation_AR_des_tableaux_d_alois.md`.
+
+## Comment lancer un jalon
+
+Ouvre une session dans `/home/damien/1-Projects/3-Alois` et dis **« jalon suivant »**, ou tape `/jalon` (ou `/jalon 3` pour un jalon précis). Le skill `.claude/skills/jalon/` déroule tout : lecture du Suivi, prérequis, branche, plan, code, tests, vérification sur le téléphone, push, preview, fusion.
+
+Claude fait tout ce qui peut être automatisé : git (branches, commits, push, fusion), dépôt GitHub, encodage ffmpeg, génération de `targets.mind`, ouverture de la page sur le téléphone par USB, lecture de la console et captures d'écran du téléphone, mise à jour des docs.
+
+**Ce qui reste à faire toi-même (points de contrôle) :**
+
+| Quand | Ton action |
+| --- | --- |
+| Prérequis d'un jalon | Déposer les fichiers d'Aloïs dans `inbox/<slug>/` (photo de référence, vidéo ou master) |
+| Début de session | Valider le plan proposé par Claude |
+| Vérification | Brancher le téléphone, accepter la caméra, viser le tableau, dire à Claude ce que tu vois |
+| Fin de jalon | Tester la preview en 4G, accepter ou non la fusion dans `main` (mise en production) |
+| Une seule fois | Installer les outils système (`sudo`), connecter Cloudflare Pages au dépôt, ajouter le domaine |
+
+Pour quitter une session avant la fin, dis-le à Claude : il commite, note l'avancement dans le Suivi, et la prochaine session reprendra là.
+
+---
+
+## Préparation unique [Toi]
+
+- [ ] Installer les outils système manquants : `node` (≥ 20), `ffmpeg`, `adb` (`sudo apt install adb`), `gh`. Claude vérifie au jalon 0 ce qui manque.
+- [ ] Connecter `gh` à ton compte GitHub : `! gh auth login`.
+- [ ] Sur le téléphone Android : Options pour les développeurs (taper 7 fois sur « Numéro de build »), puis Débogage USB.
+- [ ] Brancher le téléphone, **déverrouiller l'écran** et accepter la fenêtre « Autoriser le débogage USB ? » en cochant « Toujours autoriser ». `adb devices` doit afficher `device` (et non `unauthorized`).
+  - Pas de fenêtre ? Débrancher et rebrancher l'écran déverrouillé. Sinon : Options pour les développeurs → « Révoquer les autorisations de débogage USB », puis rebrancher.
+  - Dans `chrome://inspect` sur le PC, décocher « Discover USB devices » : Chrome se dispute le téléphone avec `adb`.
+
+Cloudflare Pages ne fait **pas** partie de la préparation : le dépôt GitHub n'existe pas encore. Claude le crée au jalon 0, puis s'arrête pour que tu connectes Cloudflare.
+
+---
+
+## Jalon 0 – Socle
+
+**Prérequis**
+- [Toi] Préparation unique terminée.
+
+**Tâches**
+- [Claude] Vérifier les outils (`node`, `ffmpeg`, `adb`, `gh auth status`) et signaler ce qui manque.
+- [Claude] `git init`, `.gitignore`, arborescence, page caméra, `site/_headers`, `package.json`, Playwright, scripts téléphone, compléter `CLAUDE.md`.
+- [Claude] Créer le dépôt GitHub privé et pousser `main`, puis **s'arrêter** et te demander de connecter Cloudflare.
+- [Toi] Une fois le dépôt créé, connecter Cloudflare Pages au dépôt : Workers & Pages → Create → Pages → Connect to Git → le dépôt. Réglages : branche `main`, preset None, build command vide, output directory `site`.
+- [Claude] Vérifier le déploiement (`curl` sur l'URL `*.pages.dev`) et noter le nom du projet Pages dans `CLAUDE.md`.
+
+**Brief**
+> Mets en place le socle. `.gitignore` : `masters/`, `inbox/`, `node_modules/`, `test-results/`, `reports/`, `*.y4m`. Arborescence de Solution_technique.md. `site/index.html` affiche le flux de la caméra arrière en plein écran avec un bouton Commencer. `site/_headers`. `package.json` (outillage de dev uniquement) avec Playwright en devDependency et les scripts `serve`, `phone` et `phone:inspect`. `scripts/phone.mjs` : `phone` fait `adb reverse tcp:8080 tcp:8080` puis ouvre `http://localhost:8080` dans Chrome sur le téléphone (`adb shell am start`) ; `phone:inspect` fait `adb forward` vers `localabstract:chrome_devtools_remote`, se connecte en CDP avec Playwright à l'onglet ouvert, affiche les logs de console des 10 dernières secondes et enregistre une capture dans `reports/phone.png`. Complète `CLAUDE.md` (section Commandes). Crée le dépôt GitHub privé avec `gh repo create --private --source . --push`.
+
+**Critère de fin** : la caméra s'affiche sur le téléphone en local (ouverte par `npm run phone`) **et** sur l'URL `*.pages.dev`, et `npm run phone:inspect` renvoie une capture.
+
+---
+
+## Jalon 1 – Démo avec un tableau
+
+**Prérequis**
+- [Toi] Déposer dans `inbox/un-printemps-sans-nom/` la photo de référence (de face, sans reflet, recadrée sur les bords) et la boucle vidéo calée sur cette photo (MP4 ou master).
+- [Claude] Encoder la vidéo dans `site/assets/paintings/un-printemps-sans-nom/loop.mp4` (paramètres de Solution_technique.md), copier la photo en `ref.jpg`, vérifier que le ratio est le même.
+- [Claude] Écrire `scripts/build-targets.mjs` (Compiler MindAR exécuté dans Chromium via Playwright), générer `site/assets/targets.mind` et noter le nombre de points trouvés dans le Suivi.
+
+**Brief**
+> Démo avec un tableau, dans `site/`. MindAR image tracking + three.js via importmap (vérifie les versions compatibles). Un plan aux proportions de `ref.jpg`, avec `loop.mp4` (muted, loop, playsinline) en VideoTexture. Le bouton Commencer lance MindAR. Lecture sur targetFound, pause sur targetLost. Code découpé en `js/main.js` et `js/ar.js`, sans build. Expose l'état sur `body` (attribut `data-state`, index détecté, vidéo en lecture) pour les tests et `phone:inspect`.
+
+**Critère de fin** : sur le téléphone, la vidéo apparaît sur le tableau (photo à l'écran ou imprimée), le suit quand on bouge, et se met en pause quand on le quitte.
+
+---
+
+## Jalon 2 – Test automatique avec fausse caméra
+
+**Prérequis**
+- [Claude] Jalon 1 ✅.
+
+**Brief**
+> Test e2e Playwright (Chromium). Script qui génère avec ffmpeg un `.y4m` depuis `ref.jpg` (léger zoom et déplacement, quelques secondes) dans `tests/fixtures/`. Le test sert `site/`, lance Chrome avec `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream` et `--use-file-for-fake-video-capture`, clique sur Commencer, puis vérifie via `data-state` que le tableau est détecté et que la vidéo est en lecture. Ajoute un test négatif avec une image sans rapport. Commande : `npm test`. Si la détection ne marche pas en headless, essaie les options GPU puis le mode headed, et note dans CLAUDE.md ce qui marche.
+
+**Critère de fin** : `npm test` passe, le test négatif ne détecte rien, et un test cassé volontairement passe bien au rouge.
+
+---
+
+## Jalon 3 – Reconnaissance de tous les tableaux
+
+**Prérequis**
+- [Toi] Déposer la photo de référence de chaque tableau de l'expo dans `inbox/<slug>/` (un dossier par tableau, slug en minuscules et tirets).
+
+**Brief**
+> `npm run check-targets` : pour chaque photo de `inbox/*/`, compile avec le Compiler MindAR (Chromium via Playwright), compte les points de détection et de suivi, génère dans `reports/` une image avec les points superposés, et donne un verdict (OK / limite / échec) avec des seuils justifiés. Écris le tableau des verdicts dans la section Suivi. Regarde toi-même les images superposées pour repérer les zones vides (aplats, reflets) et commente-les.
+
+**Critère de fin** : un verdict pour chaque tableau dans le Suivi, et une décision sur les cadres en chêne prise par l'utilisateur avec Aloïs (notée dans le Suivi).
+
+---
+
+## Jalon 4 – Plusieurs tableaux sur une seule page
+
+**Prérequis**
+- [Claude] Au moins 2 tableaux dans `site/assets/paintings/`. Pour ceux dont la vidéo d'Aloïs n'existe pas encore, fabriquer avec ffmpeg une vidéo de test à partir de la photo (zoom lent, variation de teinte).
+- [Claude] Recompiler `targets.mind` dans l'ordre de `paintings.json`.
+
+**Brief**
+> Multi-tableaux. `site/assets/paintings.json` (format de Solution_technique.md, ordre = index dans targets.mind). Un anchor par tableau, `maxTrack: 1`. Au premier targetFound d'un tableau, crée sa vidéo et sa texture et garde-les en cache dans `js/videos.js`. Lecture du tableau visible, pause des autres. Aucune vidéo chargée au démarrage. Étends le test e2e à 2 tableaux et vérifie que seule la vidéo du tableau visé est chargée.
+
+**Critère de fin** : sur le téléphone, chaque tableau lance sa propre vidéo, et revenir sur un tableau déjà vu ne la recharge pas.
+
+---
+
+## Jalon 5 – Guidage et stabilité
+
+**Prérequis**
+- [Claude] Jalon 4 ✅.
+
+**Brief**
+> Guidage et stabilité. Dans `js/ui.js`, un petit automate d'états : accueil → caméra en cours → « Pointe un tableau » → « Recule un peu » après quelques secondes sans détection → tableau trouvé (message masqué) → tableau perdu (retour au guidage). Si la caméra est refusée (`NotAllowedError`), écran expliquant comment l'autoriser dans Chrome Android. Règle le lissage MindAR (`filterMinCF`, `filterBeta`, `warmupTolerance`, `missTolerance`) et regroupe ces valeurs dans un seul objet de config. Overlay `?debug` avec l'index détecté et les FPS. Textes en français, sobres. Mets à jour les tests e2e.
+
+**Critère de fin** : une personne qui ne connaît pas le projet s'en sert sans explication, et l'animation ne tremble pas à la distance prévue.
+
+---
+
+## Jalon 6 – Ajout d'un tableau en une commande
+
+**Prérequis**
+- [Toi] Un tableau complet (photo + master ou MP4) dans `inbox/<slug>/`.
+
+**Brief**
+> Outillage. `npm run add-painting -- <slug>` : lit `inbox/<slug>/` (photo et vidéo, détectées par extension), encode la vidéo avec ffmpeg (paramètres de Solution_technique.md, en ajustant le crf pour rester sous 8 Mo), vérifie que la photo et la vidéo ont le même ratio et que la boucle dure moins de 2 min, copie dans `site/assets/paintings/<slug>/`, ajoute l'entrée dans `paintings.json` et recompile `targets.mind` (`build-targets` étendu à tous les tableaux). `npm run remove-painting -- <slug>`. Messages d'erreur clairs. Les tests e2e doivent passer après un ajout. Documente la commande dans CLAUDE.md.
+
+**Critère de fin** : un tableau ajouté avec une seule commande s'anime sur le téléphone.
+
+---
+
+## Jalon 7 – Mise en ligne et QR code
+
+**Prérequis**
+- [Toi] Confirmer avec Aloïs le sous-domaine (ex. `ar.alois-lamotte.com`), puis l'ajouter dans Cloudflare → projet Pages → Custom domains.
+
+**Brief**
+> Mise en ligne. Écran de chargement pendant le démarrage de MindAR (chargement de targets.mind et des libs). `npm run qr -- <url>` génère un QR code SVG imprimable avec le texte « Flashe-moi », dans `print/` (hors de `site/`). Vérifie avec `curl` sur le domaine de production les en-têtes de cache des vidéos et de targets.mind, et que seuls les fichiers de `site/` sont publiés. Note l'URL de production dans CLAUDE.md.
+
+**Critère de fin** : le QR imprimé ouvre la page sur le domaine, en 4G (Wi-Fi coupé), et l'animation apparaît en moins de 3 secondes une fois le tableau visé.
+
+---
+
+## Jalon 8 – Test sur place
+
+**Prérequis**
+- [Toi] Accès à la bibliothèque, tableaux accrochés sous les spots, plusieurs téléphones Android.
+
+**Brief**
+> Prépare `print/test-terrain.md` : une grille à remplir par tableau (détection oui/non, temps d'apparition, tremblements, reflets, distance, téléphone). Quand l'utilisateur revient avec la grille remplie, analyse-la, corrige ce qui relève du code ou des réglages, et propose pour le reste des actions sur place (spots, nouvelle photo de référence).
+
+**Critère de fin du MVP** : l'animation apparaît en moins de 3 secondes dans 9 essais sur 10, sous les spots du lieu.
+
+---
+
+## Jalons suivants (après le MVP Android)
+
+| Jalon | Contenu |
+| --- | --- |
+| 9 – iPhone | Safari iOS : lecture vidéo, `playsinline`, bouton de démarrage, eruda pour déboguer sans Mac. Nécessite un iPhone de test |
+| 10 – Transparence | Vidéos « stacked alpha » + shader, pour les débordements hors du cadre |
+| 11 – Bilingue | Textes de guidage FR / EN selon la langue du téléphone |
+| 12 – Statistiques | Taux de reconnaissance par tableau |
+| 13 – Multi-expos | Un `paintings.json` par lieu, kit d'installation (QR, consignes d'éclairage, page de diagnostic) |
+
+---
+
+## Suivi
+
+États : ☐ à faire · 🔄 en cours · ✅ terminé. Mis à jour par Claude.
+
+| Jalon | État | Branche | Notes |
+| --- | --- | --- | --- |
+| 0 – Socle | 🔄 | `main` | |
+| 1 – Démo un tableau | ☐ | | |
+| 2 – Test fausse caméra | ☐ | | |
+| 3 – Reconnaissance | ☐ | | |
+| 4 – Multi-tableaux | ☐ | | |
+| 5 – Guidage et stabilité | ☐ | | |
+| 6 – Ajout en une commande | ☐ | | |
+| 7 – Mise en ligne et QR | ☐ | | |
+| 8 – Test sur place | ☐ | | |
+
+**Verdicts de reconnaissance (jalon 3)**
+
+| Tableau | Points | Verdict | Décision |
+| --- | --- | --- | --- |
+| | | | |
+
+**Idées reportées**
+
+-

@@ -1,0 +1,182 @@
+# Solution technique – Animation AR des tableaux d'Aloïs
+
+Document de référence technique. Le besoin est décrit dans `Cadrage_Animation_AR_des_tableaux_d_alois.md` ; ce document le complète et le remplace sur deux points : **Android + Chrome d'abord** (pas d'iPhone disponible pour tester, iPhone traité plus tard) et **hébergement sur Cloudflare Pages**.
+
+## Principes
+
+- **Le plus simple possible.** Site 100 % statique, sans build, sans framework, sans bundler.
+- **Android + Chrome d'abord.** Safari iPhone viendra après, dans un jalon dédié.
+- **Aucun backend, aucune interface d'administration.** Les tableaux sont des fichiers dans le dépôt.
+- **Un push = un déploiement.** Cloudflare Pages déploie depuis GitHub.
+- **Claude fait tout ce qui est automatisable** (git, GitHub, encodage, génération des cibles, pilotage du téléphone par USB). Le déroulé est dans `Workflow_jalons.md` et le skill `.claude/skills/jalon/`.
+
+## Stack
+
+| Élément | Choix | Remarque |
+| --- | --- | --- |
+| Reconnaissance d'image | [MindAR](https://github.com/hiukim/mind-ar-js) 1.2.5 (image tracking) | Plan B si les tableaux décrochent : moteur Image Targets open source de 8th Wall |
+| Rendu 3D | three.js (version compatible MindAR, à vérifier au jalon 1) | Un plan par tableau, vidéo en `VideoTexture` |
+| Chargement des libs | `importmap` vers un CDN (jsDelivr / unpkg) | Pas de `npm install` pour le site |
+| Code du site | HTML + modules JS natifs (`<script type="module">`) | Pas de TypeScript, pas de build |
+| Outillage de dev | Node pour Playwright et les scripts (`package.json` à la racine), `adb` pour le téléphone | N'est jamais déployé |
+| Vidéos | MP4 H.264, sans son, 1080 px grand côté, `faststart`, < 8 Mo | Encodées avec ffmpeg depuis le master d'Aloïs |
+| Hébergement | Cloudflare Pages, connecté au dépôt GitHub | HTTPS automatique, une URL de preview par branche |
+| Domaine | Sous-domaine du domaine d'Aloïs déjà sur Cloudflare, ex. `ar.alois-lamotte.com` | À confirmer avec Aloïs (question ouverte du cadrage) |
+
+Importmap de départ (versions à vérifier au jalon 1) :
+
+```html
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+    "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+  }
+}
+</script>
+```
+
+## Arborescence
+
+Seul le dossier `site/` est publié par Cloudflare Pages. Tout le reste (docs, outils, tests, masters) reste hors ligne.
+
+**Circuit des fichiers d'Aloïs** : l'utilisateur dépose la photo de référence et la vidéo (MP4, ProRes ou séquence PNG) dans `inbox/<slug>/`. Claude encode, renomme et place le résultat dans `site/assets/paintings/<slug>/` (`ref.jpg`, `loop.mp4`), puis met à jour `paintings.json` et `targets.mind`.
+
+```
+3-Alois/
+├── CLAUDE.md                     # contexte projet lu par Claude à chaque session
+├── .claude/skills/jalon/         # skill qui déroule un jalon de bout en bout
+├── doc/
+│   ├── Cadrage_Animation_AR_des_tableaux_d_alois.md
+│   ├── Solution_technique.md     # ce document
+│   └── Workflow_jalons.md        # le workflow à exécuter, jalon par jalon
+├── site/                         # ← dossier publié (build output directory)
+│   ├── index.html
+│   ├── _headers                  # en-têtes Cloudflare (cache des vidéos)
+│   ├── js/
+│   │   ├── main.js               # démarrage, bouton « Commencer »
+│   │   ├── ar.js                 # MindAR + three.js, un anchor par tableau
+│   │   ├── videos.js             # chargement à la demande + cache
+│   │   └── ui.js                 # états de guidage
+│   └── assets/
+│       ├── targets.mind          # cible MindAR (tous les tableaux)
+│       ├── paintings.json        # liste des tableaux, ordre = index dans targets.mind
+│       └── paintings/<slug>/
+│           ├── ref.jpg           # photo de référence recadrée
+│           └── loop.mp4          # vidéo encodée
+├── scripts/
+│   ├── phone.mjs                 # ouvrir la page sur le téléphone, lire console + capture (jalon 0)
+│   ├── build-targets.mjs         # paintings → targets.mind (jalon 1, étendu au jalon 6)
+│   ├── check-targets.mjs         # analyse de reconnaissance des photos (jalon 3)
+│   └── add-painting.mjs …        # ajout / retrait d'un tableau (jalon 6)
+├── tests/                        # Playwright avec fausse caméra (jalon 2)
+├── inbox/<slug>/                 # dépôt des fichiers bruts d'Aloïs (ignoré par git)
+├── masters/                      # masters ProRes / PNG d'Aloïs (ignoré par git)
+├── reports/                      # captures téléphone, analyses (ignoré par git)
+├── print/                        # QR code, grille de test terrain (jalons 7 et 8)
+├── package.json                  # outillage de dev uniquement
+└── .gitignore                    # inbox/, masters/, reports/, node_modules/, test-results/, *.y4m
+```
+
+## Format des données
+
+`site/assets/paintings.json` : l'ordre du tableau **est** l'index de la cible dans `targets.mind`. Changer l'ordre ou ajouter un tableau impose de recompiler `targets.mind`.
+
+```json
+[
+  { "slug": "un-printemps-sans-nom", "title": "Un printemps sans nom", "width": 1, "height": 1.25 },
+  { "slug": "celeste-ii", "title": "Céleste II", "width": 1, "height": 1 }
+]
+```
+
+`width` / `height` : proportions de la photo de référence (le plan three.js prend ces proportions, la vidéo a exactement le même ratio).
+
+## Fonctionnement de la page
+
+1. Écran d'accueil avec un bouton « Commencer » (lance la caméra).
+2. MindAR démarre avec `targets.mind` et crée un anchor par tableau.
+3. `onTargetFound(i)` : si la vidéo de `paintings[i]` n'est pas encore chargée, on crée le `<video muted loop playsinline>` et sa texture, on la garde en cache (`Map`), puis on la lit.
+4. `onTargetLost(i)` : pause de la vidéo.
+5. Guidage : « pointe un tableau », puis « recule un peu » après quelques secondes sans détection.
+6. Caméra refusée (`NotAllowedError`) : message expliquant comment l'autoriser dans Chrome Android.
+7. `?debug` dans l'URL : affichage de l'index détecté et des FPS.
+
+Réglages MindAR utiles : `maxTrack: 1`, `filterMinCF` et `filterBeta` (lissage des tremblements), `warmupTolerance` et `missTolerance` (sensibilité de détection et de perte).
+
+## Encodage des vidéos
+
+Depuis le master d'Aloïs (ProRes, séquence PNG ou MP4) :
+
+```bash
+ffmpeg -i masters/<slug>.mov -an \
+  -vf "scale=1080:-2,fps=30" \
+  -c:v libx264 -pix_fmt yuv420p -crf 26 -preset slow \
+  -movflags +faststart \
+  site/assets/paintings/<slug>/loop.mp4
+```
+
+Contrôles : poids < 8 Mo (monter le `-crf` sinon), même ratio que `ref.jpg`, boucle propre.
+
+## Génération de `targets.mind`
+
+Générée par Claude dès le jalon 1 avec `scripts/build-targets.mjs` : le `Compiler` de MindAR exécuté dans Chromium piloté par Playwright compile les `ref.jpg` dans l'ordre de `paintings.json`. Le script est étendu au jalon 6 pour tous les tableaux.
+
+Secours manuel : l'[outil en ligne de MindAR](https://hiukim.github.io/mind-ar-js-doc/tools/compile).
+
+## Développement et tests
+
+**Serveur local** : `npx serve site -l 8080` (ou `python3 -m http.server 8080 -d site`).
+
+**Test sur le téléphone Android, sans HTTPS** (téléphone branché en USB, débogage USB activé) :
+
+- `npm run phone` : `adb reverse tcp:8080 tcp:8080` puis ouverture de `http://localhost:8080` dans Chrome sur le téléphone. `localhost` est un contexte sécurisé, la caméra est donc autorisée.
+- `npm run phone:inspect` : `adb forward` vers `localabstract:chrome_devtools_remote`, connexion CDP avec Playwright à l'onglet ouvert, logs de console et capture d'écran dans `reports/phone.png`. Claude lit lui-même la console et la capture avant de solliciter l'utilisateur.
+
+Secours manuel : `chrome://inspect/#devices` sur le PC, « Port forwarding » `8080 → localhost:8080`, puis « inspect » sous l'onglet du téléphone.
+
+**Tester sans le vrai tableau** : afficher `ref.jpg` en plein écran sur le PC, ou l'imprimer en A4, et viser avec le téléphone.
+
+**Tests automatiques (jalon 2)** : Playwright lance Chrome avec une fausse caméra qui filme la photo du tableau :
+
+```
+--use-fake-ui-for-media-stream
+--use-fake-device-for-media-stream
+--use-file-for-fake-video-capture=tests/fixtures/<slug>.y4m
+```
+
+Le `.y4m` est généré par ffmpeg depuis `ref.jpg` (léger zoom et déplacement). Le test vérifie que le tableau est détecté et que la vidéo joue. Il permet à Claude de vérifier son travail sans le téléphone.
+
+## Cloudflare Pages
+
+| Réglage | Valeur |
+| --- | --- |
+| Source | Dépôt GitHub du projet |
+| Production branch | `main` |
+| Framework preset | None |
+| Build command | *(vide)* |
+| Build output directory | `site` |
+| Custom domain | `ar.alois-lamotte.com` (ou autre sous-domaine, DNS créé automatiquement car la zone est déjà sur Cloudflare) |
+
+- **Production** : chaque push sur `main` déploie sur le domaine.
+- **Preview** : chaque push sur une autre branche déploie sur `https://<branche>.<projet>.pages.dev`, en HTTPS. Pratique pour tester en 4G avant de fusionner.
+- **Qui fait quoi** : la connexion du dépôt (jalon 0) et le domaine personnalisé (jalon 7) se font une fois dans le dashboard, par l'utilisateur. Ensuite Claude pousse les branches, récupère l'URL de preview dans les check-runs GitHub du commit (`gh api repos/{owner}/{repo}/commits/{sha}/check-runs`) et fusionne dans `main` après accord.
+- **Limite** : 25 Mo par fichier, largement au-dessus des vidéos (< 8 Mo).
+
+`site/_headers` :
+
+```
+/assets/paintings/*
+  Cache-Control: public, max-age=86400
+
+/assets/targets.mind
+  Cache-Control: public, max-age=3600
+```
+
+## Plus tard (hors MVP Android)
+
+- **iPhone / Safari** : bouton de démarrage obligatoire pour la lecture, vérification `playsinline`, débogage avec eruda (`?debug`) car l'inspecteur Safari exige un Mac.
+- **Transparence « stacked alpha »** : vidéo couleur en haut, masque en bas, petit shader three.js, pour les débordements hors du cadre.
+- **Textes FR / EN.**
+- **Statistiques de reconnaissance** par tableau (Cloudflare Web Analytics ou équivalent).
+- **Plusieurs expositions** : un `paintings.json` par lieu.

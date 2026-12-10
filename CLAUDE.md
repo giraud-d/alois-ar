@@ -1,0 +1,38 @@
+# Animation AR des tableaux d'Aloïs
+
+Un visiteur scanne un QR code, ouvre une page web sur son téléphone, vise un tableau et le voit s'animer, calé sur la toile. 10 à 15 tableaux, une seule page. MVP : exposition à la bibliothèque, vernissage le 5 février 2027.
+
+## Le plan
+
+Le projet avance **jalon par jalon**, selon un plan validé : `doc/Workflow_jalons.md` (jalons, briefs, critères de fin, section Suivi). Tout travail d'implémentation passe par le skill `jalon` (`.claude/skills/jalon/`).
+
+- Besoin : `doc/Cadrage_Animation_AR_des_tableaux_d_alois.md` (lecture seule)
+- Technique : `doc/Solution_technique.md`
+
+## Contraintes
+
+- Site 100 % statique sans build : HTML + modules JS natifs, `three` et `mind-ar` via importmap CDN.
+- Seul `site/` est publié (Cloudflare Pages, output directory `site`). Outillage de dev (Node, Playwright, scripts) hors de `site/`.
+- Android + Chrome d'abord. iPhone reporté au jalon 9 : pas d'iPhone pour tester.
+- Vidéos MP4 H.264, sans son, 1080 px grand côté, < 8 Mo, même ratio que `ref.jpg`.
+- Pas de WebXR, pas de backend, pas d'interface d'administration.
+- L'ordre de `site/assets/paintings.json` est l'index des cibles dans `targets.mind` : toute modification de la liste impose de recompiler `targets.mind`.
+- Les fichiers bruts d'Aloïs arrivent dans `inbox/<slug>/`. `inbox/`, `masters/` et `reports/` ne sont jamais commités.
+
+## Répartition du travail
+
+Claude fait tout ce qui est automatisable : git (branche `jalon-N-<slug>`, commits `jN: …` en français, push, fusion dans `main` après accord), `gh`, ffmpeg, scripts, pilotage du téléphone par `adb`, mise à jour des docs.
+
+L'utilisateur garde : les fichiers d'Aloïs, les gestes sur le téléphone, le dashboard Cloudflare, les commandes `sudo`, la validation du plan et de chaque mise en production (fusion dans `main`).
+
+## Commandes
+
+À compléter au jalon 0 (voir `package.json`).
+
+## Infos de déploiement
+
+À compléter au jalon 0 : dépôt GitHub, nom du projet Cloudflare Pages, URL `*.pages.dev`. Au jalon 7 : URL de production.
+
+## Pièges et réglages appris
+
+À compléter au fil des jalons.
