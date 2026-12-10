@@ -1,0 +1,15 @@
+{
+  "name": "alois-ar",
+  "private": true,
+  "type": "module",
+  "description": "Outillage de dev du site AR des tableaux d'Aloïs (jamais déployé : seul site/ est publié)",
+  "scripts": {
+    "serve": "serve site -l 8080",
+    "phone": "node scripts/phone.mjs open",
+    "phone:inspect": "node scripts/phone.mjs inspect"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "serve": "^14.2.8"
+  }
+}
