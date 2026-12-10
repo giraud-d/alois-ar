@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Les tableaux d'Aloïs</title>
   <link rel="icon" href="data:,">
+  <!-- three ≤ 0.161 : mindar-image-three 1.2.5 importe sRGBEncoding, supprimé en r162 -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+      "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+    }
+  }
+  </script>
   <style>
     html, body {
       margin: 0;
@@ -14,12 +24,10 @@
       font-family: system-ui, sans-serif;
       overflow: hidden;
     }
-    #camera {
+    #ar {
       position: fixed;
       inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
+      overflow: hidden;
     }
     #accueil {
       position: fixed;
@@ -46,7 +54,7 @@
   </style>
 </head>
 <body>
-  <video id="camera" autoplay muted playsinline></video>
+  <div id="ar"></div>
   <div id="accueil">
     <button id="commencer" type="button">Commencer</button>
     <p id="message" role="status"></p>

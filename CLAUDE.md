@@ -31,6 +31,7 @@ L'utilisateur garde : les fichiers d'Aloïs, les gestes sur le téléphone, le d
 | --- | --- |
 | `npm run serve` | Sert `site/` sur `http://localhost:8080` (à lancer en arrière-plan) |
 | `npm run phone [-- <url>]` | `adb reverse tcp:8080`, réveille l'écran, ouvre l'URL (défaut `http://localhost:8080`) dans Chrome sur le téléphone, toujours dans le même onglet |
+| `npm run build-targets` | Compile les `ref.jpg` dans l'ordre de `paintings.json` en `site/assets/targets.mind` (Chromium Playwright + Compiler MindAR depuis le CDN) |
 | `npm run phone:inspect [-- --wait=N --url=<préfixe>]` | Se connecte en CDP à l'onglet du projet (localhost:8080 ou `*.workers.dev`), ramène Chrome au premier plan si besoin, affiche la console (messages antérieurs marqués `[avant]`, puis N s d'écoute, 10 par défaut) et enregistre `reports/phone.png` |
 
 ## Infos de déploiement
@@ -48,3 +49,6 @@ L'utilisateur garde : les fichiers d'Aloïs, les gestes sur le téléphone, le d
 - Si Chrome n'est pas l'appli au premier plan, l'onglet se dit `visible` mais la capture bloque : le script ramène Chrome au premier plan (`monkey`, sans recharger la page).
 - Le dashboard Cloudflare ne propose plus de créer un projet Pages : tout passe par Workers + `wrangler.jsonc`. Ne pas suivre de doc qui parle de `pages.dev`.
 - `getUserMedia` sans contrainte de taille donne 480×640 sur le Pixel : préciser `width`/`height` si une meilleure résolution est utile.
+- **three ≤ 0.161** : `mindar-image-three` 1.2.5 importe `sRGBEncoding`, supprimé en r162 (la page ne chargerait plus). L'avertissement `.outputEncoding has been removed` en console est sans effet.
+- `MindARThree` lance la caméra lui-même sans contrainte de taille (480×640 sur le Pixel) et rejette **sans erreur** si elle est refusée : impossible d'y distinguer `NotAllowedError`.
+- `build-targets` et les tests ont besoin de `npx playwright install chromium` (le téléchargement échoue parfois : relancer).

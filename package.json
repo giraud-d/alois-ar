@@ -6,7 +6,8 @@
   "scripts": {
     "serve": "serve site -l 8080",
     "phone": "node scripts/phone.mjs open",
-    "phone:inspect": "node scripts/phone.mjs inspect"
+    "phone:inspect": "node scripts/phone.mjs inspect",
+    "build-targets": "node scripts/build-targets.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

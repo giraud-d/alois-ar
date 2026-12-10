@@ -1,33 +1,42 @@
-// Démarrage : bouton « Commencer » → caméra arrière en plein écran.
+// Démarrage : bouton « Commencer » → MindAR sur le premier tableau.
+// L'état est exposé sur <body> pour les tests et phone:inspect :
+//   data-state  accueil | demarrage | scan | trouve | erreur
+//   data-target index du tableau détecté (vide sinon)
+//   data-video  playing | paused (vide tant que rien n'a joué)
 
-const video = document.getElementById('camera');
+import { demarrerAR } from './ar.js';
+
+const conteneur = document.getElementById('ar');
 const accueil = document.getElementById('accueil');
 const bouton = document.getElementById('commencer');
 const message = document.getElementById('message');
 
-async function demarrerCamera() {
+function exposer({ etat, cible = null, video = null }) {
+  const { dataset } = document.body;
+  dataset.state = etat;
+  dataset.target = cible ?? '';
+  dataset.video = video ?? '';
+}
+
+async function commencer() {
   bouton.disabled = true;
   message.textContent = '';
-  console.log('[camera] demande d\'accès');
+  exposer({ etat: 'demarrage' });
   try {
-    const flux = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' } },
-      audio: false,
-    });
-    video.srcObject = flux;
-    await video.play();
-    const piste = flux.getVideoTracks()[0];
-    const { width, height } = piste.getSettings();
-    console.log(`[camera] active : ${piste.label} ${width}x${height}`);
+    const reponse = await fetch('assets/paintings.json');
+    const paintings = await reponse.json();
     accueil.hidden = true;
+    await demarrerAR({ conteneur, painting: paintings[0], onEtat: exposer });
   } catch (err) {
-    console.error(`[camera] échec : ${err.name} ${err.message}`);
-    message.textContent = err.name === 'NotAllowedError'
-      ? 'La caméra a été refusée. Autorise-la dans les réglages du site, puis réessaie.'
-      : 'Impossible d\'ouvrir la caméra.';
-    bouton.disabled = false;
+    // MindAR rejette sans détail si la caméra est refusée.
+    console.error(`[page] échec du démarrage : ${err?.name ?? ''} ${err?.message ?? err}`);
+    exposer({ etat: 'erreur' });
+    conteneur.replaceChildren();
+    accueil.hidden = false;
+    message.textContent = 'Impossible de démarrer. Vérifie que la caméra est autorisée pour ce site, puis recharge la page.';
   }
 }
 
-bouton.addEventListener('click', demarrerCamera);
+exposer({ etat: 'accueil' });
+bouton.addEventListener('click', commencer);
 console.log('[page] prête');
