@@ -15,7 +15,7 @@ Document de référence technique. Le besoin est décrit dans `Cadrage_Animation
 | Élément | Choix | Remarque |
 | --- | --- | --- |
 | Reconnaissance d'image | [MindAR](https://github.com/hiukim/mind-ar-js) 1.2.5 (image tracking) | Plan B si les tableaux décrochent : moteur Image Targets open source de 8th Wall |
-| Rendu 3D | three.js (version compatible MindAR, à vérifier au jalon 1) | Un plan par tableau, vidéo en `VideoTexture` |
+| Rendu 3D | three.js **0.160.0** (≤ 0.161 : `mindar-image-three` 1.2.5 importe `sRGBEncoding`, supprimé en r162) | Un plan par tableau, vidéo en `VideoTexture` |
 | Chargement des libs | `importmap` vers un CDN (jsDelivr / unpkg) | Pas de `npm install` pour le site |
 | Code du site | HTML + modules JS natifs (`<script type="module">`) | Pas de TypeScript, pas de build |
 | Outillage de dev | Node pour Playwright et les scripts (`package.json` à la racine), `adb` pour le téléphone | N'est jamais déployé |
@@ -23,7 +23,7 @@ Document de référence technique. Le besoin est décrit dans `Cadrage_Animation
 | Hébergement | Cloudflare Workers en fichiers statiques (`wrangler.jsonc` → `site/`), connecté au dépôt GitHub | HTTPS automatique, une URL de preview par branche. Le dashboard ne propose plus de créer un projet Pages (constaté au jalon 0) |
 | Domaine | Sous-domaine du domaine d'Aloïs déjà sur Cloudflare, ex. `ar.alois-lamotte.com` | À confirmer avec Aloïs (question ouverte du cadrage) |
 
-Importmap de départ (versions à vérifier au jalon 1) :
+Importmap (versions vérifiées au jalon 1) :
 
 ```html
 <script type="importmap">
@@ -110,17 +110,26 @@ Depuis le master d'Aloïs (ProRes, séquence PNG ou MP4) :
 
 ```bash
 ffmpeg -i masters/<slug>.mov -an \
-  -vf "scale=1080:-2,fps=30" \
+  -vf "scale=1080:-2" \
   -c:v libx264 -pix_fmt yuv420p -crf 26 -preset slow \
   -movflags +faststart \
   site/assets/paintings/<slug>/loop.mp4
 ```
 
+`scale` porte sur le grand côté (`-2:1080` pour une vidéo en portrait). La cadence source est conservée (24 i/s pour « Un printemps sans nom »).
+
 Contrôles : poids < 8 Mo (monter le `-crf` sinon), même ratio que `ref.jpg`, boucle propre.
+
+**`ref.jpg` à partir de la vidéo** : si la photo fournie ne couvre pas la toile entière, la médiane temporelle de la vidéo encodée donne la toile fixe, au ratio exact :
+
+```bash
+ffmpeg -i loop.mp4 -vf "select='not(mod(n\,3))',setpts=N/TB,format=gbrp,tmedian=radius=119" -vsync passthrough med_%03d.png
+# tmedian ne sort que les images à fenêtre pleine : med_000.png est la médiane centrale
+```
 
 ## Génération de `targets.mind`
 
-Générée par Claude dès le jalon 1 avec `scripts/build-targets.mjs` : le `Compiler` de MindAR exécuté dans Chromium piloté par Playwright compile les `ref.jpg` dans l'ordre de `paintings.json`. Le script est étendu au jalon 6 pour tous les tableaux.
+Générée par Claude dès le jalon 1 avec `scripts/build-targets.mjs` : le `Compiler` de MindAR exécuté dans Chromium piloté par Playwright compile les `ref.jpg` dans l'ordre de `paintings.json` (`npm run build-targets`) et affiche les points de détection et de suivi. Il compile déjà tous les tableaux listés ; le jalon 6 l'appelle depuis `add-painting`.
 
 Secours manuel : l'[outil en ligne de MindAR](https://hiukim.github.io/mind-ar-js-doc/tools/compile).
 
