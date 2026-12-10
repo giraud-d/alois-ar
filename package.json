@@ -9,7 +9,8 @@
     "phone:inspect": "node scripts/phone.mjs inspect",
     "build-targets": "node scripts/build-targets.mjs",
     "test": "playwright test",
-    "fixtures": "node scripts/make-fixtures.mjs"
+    "fixtures": "node scripts/make-fixtures.mjs",
+    "check-targets": "node scripts/check-targets.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

@@ -174,7 +174,7 @@ Cloudflare ne fait **pas** partie de la préparation : le dépôt GitHub n'exist
 | 0 – Socle | ✅ | `main` | Dépôt `giraud-d/alois-ar` (privé). Hébergement passé de Pages à **Workers en fichiers statiques** (`wrangler.jsonc`), le dashboard ne proposant plus Pages : prod `https://alois-ar.giraud-d.workers.dev`. Caméra vérifiée sur Pixel 9a en local et en prod. `phone:inspect` ramène Chrome au premier plan (sinon la capture bloque). Caméra par défaut en 480×640. |
 | 1 – Démo un tableau | ✅ | `jalon-1-demo` | three **0.160.0** + mind-ar 1.2.5 (three ≤ 0.161 obligatoire, cf. CLAUDE.md). La photo fournie (`detail-1`) était un gros plan : `ref.jpg` = **médiane temporelle de la vidéo** (toile fixe sans les touches mobiles), ratio identique par construction. Vidéo 956×1080, **24 i/s gardés** (cadence source, pas de 30 forcé), 1,8 Mo. `targets.mind` 783 Ko : détection 500 points (plafond du détecteur), suivi 51 / 32. `paintings.json` créé dès ce jalon (1 entrée). Vérifié sur Pixel 9a (écran du PC) : apparition, suivi, pause ; **ça tremble** → jalon 5. Caméra MindAR en 480×640. |
 | 2 – Test fausse caméra | ✅ | `jalon-2-test-camera` | `npm test` vert (3 lancements de suite, ~20 s) en **headless sans flag GPU** (WebGL SwiftShader, H.264 lu par le Chromium de Playwright). Fausse caméra : `.y4m` 640×480 générés par `scripts/make-fixtures.mjs` (tableau sur mur gris, zoom/déplacement lents ; négatif = fractale `mandelbrot`). Détection : `trouve` / cible 0 / `playing` + `currentTime` qui avance. Négatif : 10 s sans `trouve`. Rouge vérifié : `video.play()` retiré de `ar.js` → échec sur `data-video` ; cible attendue 1 → échec ; vidéo du tableau donnée au test négatif → échec. Aucun changement dans `site/`. Démo recontrôlée sur le Pixel. |
-| 3 – Reconnaissance | ☐ | | |
+| 3 – Reconnaissance | ✅ | `jalon-3-reconnaissance` | Un seul tableau dans l'expo pour l'instant (normal) : **OK**, décision **sans cadre**. `npm run check-targets` (photos ramenées à 1080 px de grand côté, comme `ref.jpg`) : points, couverture, verdict, images dans `reports/check-targets/`. Seuils tirés du code de MindAR 1.2.5 (voir sous le tableau des verdicts). Contrôles : aplat et dégradé → échec (0 point), moitié de toile en aplat → limite (couverture 52 % et 8/16), flou σ=25 → échec ; flou σ=6 reste OK (le suivi travaille à 128 px, le flou y disparaît, seule la détection baisse à 217). Compilateur partagé `scripts/lib/mindar-compiler.mjs`, `targets.mind` inchangé (octet pour octet). Aucun changement dans `site/`. |
 | 4 – Multi-tableaux | ☐ | | |
 | 5 – Guidage et stabilité | ☐ | | |
 | 6 – Ajout en une commande | ☐ | | |
@@ -183,12 +183,26 @@ Cloudflare ne fait **pas** partie de la préparation : le dépôt GitHub n'exist
 
 **Verdicts de reconnaissance (jalon 3)**
 
-| Tableau | Points | Verdict | Décision |
-| --- | --- | --- | --- |
-| | | | |
+| Tableau | Photo | Détection (couverture) | Suivi (couverture) | Verdict | Décision |
+| --- | --- | --- | --- | --- | --- |
+| Un printemps sans nom | `un-printemps-sans-nom_main.jpg` (toile entière, 2394×2702) | 500 (100 %) | 31 (14/16) | OK | Sans cadre (décision de l'utilisateur avec Aloïs) |
+| Un printemps sans nom | `ref.jpg` actuel (médiane de la vidéo), pour comparaison | 500 (100 %) | 32 (14/16) | OK | – |
+
+Seuils (OK / limite / échec), verdict = la pire des trois mesures :
+
+| Mesure | OK | Limite | Échec | Pourquoi |
+| --- | --- | --- | --- | --- |
+| Couverture détection : cases non vides de la grille 10×10 du détecteur, échelle 1 | ≥ 70 % | ≥ 40 % | < 40 % | Le détecteur garde au plus 5 points par case (500 au total) : le nombre plafonne vite, c'est la couverture qui révèle les aplats et les reflets. La reconnaissance exige 6 correspondances (RANSAC) dans la partie visible. |
+| Points de suivi (image de 128 px, la seule utilisée par le tracker) | ≥ 25 | ≥ 12 | < 12 | Le suivi décroche sous 4 points retrouvés par image : 12 = 3 fois ce minimum. |
+| Couverture suivi (grille 4×4) | ≥ 12/16 | ≥ 8/16 | < 8/16 | Le visiteur cadre souvent une partie du tableau, un spot en masque une zone. |
+
+Les seuils OK sont calés sur le seul tableau validé sur le téléphone (jalon 1) : ce sont des seuils de départ, à réviser avec les mesures du terrain (jalon 8).
+
+Lecture des images superposées (« Un printemps sans nom ») : la détection couvre toute la toile. Le suivi est plus dense dans la moitié basse (touches orange et jaunes contrastées) que dans le haut bleu pâle (touches douces, peu contrastées), où se trouvent les 2 cases de suivi vides (haut, 2ᵉ colonne ; 2ᵉ rangée à droite). Un reflet de spot sur la moitié basse laisserait une dizaine de points de suivi : à surveiller au jalon 8, en orientant les spots pour qu'ils ne frappent pas le bas de la toile.
 
 **Idées reportées**
 
 - Jalon 5 : tremblements observés au jalon 1 (lissage `filterMinCF` / `filterBeta`). Piste complémentaire : `MindARThree` impose `getUserMedia` sans taille (480×640 sur le Pixel) ; obtenir une meilleure résolution demanderait de surcharger `_startVideo`.
 - À signaler à Aloïs : la boucle d'« Un printemps sans nom » n'est pas parfaitement fermée (dernière image ≠ première, SSIM 0,92), petit saut au raccord.
-- Jalon 3 : pour les vrais tableaux, il faudra une photo de la toile entière (ou l'image source de la vidéo), pas un détail.
+- Jalon 6 : `ref.jpg` d'« Un printemps sans nom » reste la médiane de la vidéo. La photo d'Aloïs (`inbox/un-printemps-sans-nom/un-printemps-sans-nom_main.jpg`, toile entière) donne les mêmes chiffres. `add-painting` devra choisir la photo de référence sur laquelle la vidéo est calée : à vérifier avec Aloïs (calque de fond de sa compo After Effects).
+- Jalon 8 : comparer les verdicts de `check-targets` avec les détections réelles sous les spots, et réviser les seuils.
