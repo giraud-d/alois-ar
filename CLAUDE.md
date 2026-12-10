@@ -32,6 +32,8 @@ L'utilisateur garde : les fichiers d'Aloïs, les gestes sur le téléphone, le d
 | `npm run serve` | Sert `site/` sur `http://localhost:8080` (à lancer en arrière-plan) |
 | `npm run phone [-- <url>]` | `adb reverse tcp:8080`, réveille l'écran, ouvre l'URL (défaut `http://localhost:8080`) dans Chrome sur le téléphone, toujours dans le même onglet |
 | `npm run build-targets` | Compile les `ref.jpg` dans l'ordre de `paintings.json` en `site/assets/targets.mind` (Chromium Playwright + Compiler MindAR depuis le CDN) |
+| `npm test` | Tests e2e Playwright (Chromium headless, fausse caméra) : le tableau filmé est détecté et sa vidéo joue ; une image sans rapport ne détecte rien. ~20 s, réseau requis (libs sur CDN). Sert `site/` sur 8080 ou réutilise `npm run serve` |
+| `npm run fixtures [-- --force]` | Régénère les `.y4m` de la fausse caméra dans `tests/fixtures/` (lancé aussi par `npm test` si un `ref.jpg` a changé) |
 | `npm run phone:inspect [-- --wait=N --url=<préfixe>]` | Se connecte en CDP à l'onglet du projet (localhost:8080 ou `*.workers.dev`), ramène Chrome au premier plan si besoin, affiche la console (messages antérieurs marqués `[avant]`, puis N s d'écoute, 10 par défaut) et enregistre `reports/phone.png` |
 
 ## Infos de déploiement
@@ -52,3 +54,6 @@ L'utilisateur garde : les fichiers d'Aloïs, les gestes sur le téléphone, le d
 - **three ≤ 0.161** : `mindar-image-three` 1.2.5 importe `sRGBEncoding`, supprimé en r162 (la page ne chargerait plus). L'avertissement `.outputEncoding has been removed` en console est sans effet.
 - `MindARThree` lance la caméra lui-même sans contrainte de taille (480×640 sur le Pixel) et rejette **sans erreur** si elle est refusée : impossible d'y distinguer `NotAllowedError`.
 - `build-targets` et les tests ont besoin de `npx playwright install chromium` (le téléchargement échoue parfois : relancer).
+- **Tests headless** : la détection MindAR marche dans le Chromium headless de Playwright sans aucun flag GPU (WebGL par SwiftShader, H.264 lu). Les messages `GL Driver Message … GPU stall due to ReadPixels` sont du bruit, filtré par `tests/camera.mjs`.
+- `ar.js` crée la vidéo du tableau sans l'insérer dans le DOM : les tests la retrouvent par `window.__test.videos` (interception de `HTMLMediaElement.prototype.play` dans `tests/camera.mjs`), pas par `querySelector`.
+- Fausse caméra : un fichier `.spec` par vidéo `.y4m` (l'argument `--use-file-for-fake-video-capture` est fixé au lancement du navigateur, via `test.use(fausseCamera('<nom>'))`).

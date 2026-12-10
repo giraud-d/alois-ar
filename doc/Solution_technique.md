@@ -68,9 +68,11 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 ├── scripts/
 │   ├── phone.mjs                 # ouvrir la page sur le téléphone, lire console + capture (jalon 0)
 │   ├── build-targets.mjs         # paintings → targets.mind (jalon 1, étendu au jalon 6)
+│   ├── make-fixtures.mjs         # ref.jpg → .y4m de la fausse caméra (jalon 2)
 │   ├── check-targets.mjs         # analyse de reconnaissance des photos (jalon 3)
 │   └── add-painting.mjs …        # ajout / retrait d'un tableau (jalon 6)
-├── tests/                        # Playwright avec fausse caméra (jalon 2)
+├── playwright.config.mjs         # tests e2e (jalon 2)
+├── tests/                        # Playwright avec fausse caméra (jalon 2), fixtures/*.y4m générés
 ├── inbox/<slug>/                 # dépôt des fichiers bruts d'Aloïs (ignoré par git)
 ├── masters/                      # masters ProRes / PNG d'Aloïs (ignoré par git)
 ├── reports/                      # captures téléphone, analyses (ignoré par git)
@@ -154,7 +156,12 @@ Secours manuel : `chrome://inspect/#devices` sur le PC, « Port forwarding » `8
 --use-file-for-fake-video-capture=tests/fixtures/<slug>.y4m
 ```
 
-Le `.y4m` est généré par ffmpeg depuis `ref.jpg` (léger zoom et déplacement). Le test vérifie que le tableau est détecté et que la vidéo joue. Il permet à Claude de vérifier son travail sans le téléphone.
+Les `.y4m` (640×480, 30 i/s, 6 s, boucle sans saut, ≈ 80 Mo, ignorés par git) sont générés par `scripts/make-fixtures.mjs` (`npm run fixtures`, appelé par le global setup des tests) : chaque `ref.jpg` de `paintings.json` sur un mur gris avec zoom et déplacement lents, plus `sans-rapport.y4m` (fractale `mandelbrot` de ffmpeg).
+
+- `tests/detection.spec.mjs` : `data-state=trouve`, `data-target=0`, `data-video=playing`, et le `currentTime` de la vidéo du tableau avance.
+- `tests/negatif.spec.mjs` : 10 s de scan, l'historique de `data-state` reste `accueil → demarrage → scan`, aucune vidéo lue.
+
+Tourne en headless sans réglage GPU (WebGL par SwiftShader), `npm test`, ~20 s. Il permet à Claude de vérifier son travail sans le téléphone.
 
 ## Cloudflare Workers (fichiers statiques)
 
