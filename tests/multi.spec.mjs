@@ -20,8 +20,9 @@ test('chaque tableau lance sa vidéo, sans la recharger au retour', async ({ pag
   const requetes = suivreRequetesVideos(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Commencer' }).click();
-  await expect(page.locator('body')).toHaveAttribute('data-state', 'scan');
-  expect(requetes).toEqual([]); // aucune vidéo chargée au démarrage
+  // Aucune vidéo chargée au démarrage : vérifié à la fin (chaque vidéo n'est
+  // demandée qu'après la détection de son tableau). Le démarrage est assez
+  // rapide pour que le premier tableau soit détecté juste après « scan ».
 
   // Tous les tableaux vus, puis au moins un retour sur un tableau déjà vu.
   const cibles = () => page.evaluate(() => window.__test.cibles);

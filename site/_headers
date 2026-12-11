@@ -1,5 +1,8 @@
+# Vidéos et photos : 1 jour (un fichier remplacé peut rester en cache jusqu'à 24 h).
 /assets/paintings/*
   Cache-Control: public, max-age=86400
 
+# Revalidé à chaque visite (304 grâce à l'ETag), comme paintings.json : l'ordre
+# de paintings.json est l'index des cibles, les deux fichiers doivent rester d'accord.
 /assets/targets.mind
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=0, must-revalidate

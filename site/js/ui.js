@@ -3,16 +3,20 @@
 //   data-state  accueil | demarrage | scan | recule | trouve | camera-refusee | erreur
 //   data-target index du tableau détecté (vide sinon)
 //   data-video  playing | paused (vide tant que rien n'a joué)
+//   data-chargement  pourcentage téléchargé de targets.mind (vide si inconnu)
 //
 // accueil → demarrage → scan → (quelques secondes sans tableau) recule
+//   demarrage : écran de chargement, en trois phases (libs et targets.mind,
+//   caméra, préparation de MindAR)
 //                        ↑ perdu       ↓ trouvé (message masqué)
 //                        └──────── trouve
 
 import { REGLAGES } from './config.js';
 
 const TEXTES = {
-  ouverture: 'Ouverture de la caméra…',
   chargement: 'Chargement des tableaux…',
+  camera: 'Ouverture de la caméra…',
+  preparation: 'Préparation…',
   scan: 'Pointe un tableau',
   recule: 'Recule un peu pour voir tout le tableau',
 };
@@ -25,8 +29,13 @@ export function creerUI() {
   const guidage = $('guidage');
   const refus = $('camera-refusee');
   const erreur = $('erreur');
+  const chargement = $('chargement');
+  const phaseTexte = $('chargement-texte');
+  const barre = $('chargement-barre');
   const { dataset } = document.body;
   let minuteur = null;
+  let phase = ''; // phase de l'écran de chargement
+  let pourcent = null; // téléchargement de targets.mind, null si inconnu
 
   function etat(nom, texte = '') {
     clearTimeout(minuteur);
@@ -34,6 +43,18 @@ export function creerUI() {
     dataset.state = nom;
     guidage.textContent = texte;
     guidage.hidden = !texte;
+    chargement.hidden = nom !== 'demarrage';
+  }
+
+  // Phase de l'écran de chargement. La barre ne s'affiche que pendant le
+  // téléchargement, en octets de targets.mind (indéterminée sans Content-Length).
+  function afficherPhase(nom) {
+    phase = nom;
+    const avecPourcent = nom === 'chargement' && pourcent !== null;
+    phaseTexte.textContent = TEXTES[nom] + (avecPourcent ? ` ${pourcent} %` : '');
+    barre.hidden = nom !== 'chargement';
+    if (pourcent !== null) barre.value = pourcent / 100;
+    else barre.removeAttribute('value');
   }
 
   function chercher() {
@@ -47,6 +68,7 @@ export function creerUI() {
 
   dataset.target = '';
   dataset.video = '';
+  dataset.chargement = '';
   etat('accueil');
 
   return {
@@ -54,13 +76,28 @@ export function creerUI() {
     surCommencer(demarrer) {
       bouton.addEventListener('click', demarrer);
     },
+    // Clic sur « Commencer » : écran de chargement (libs, targets.mind).
     ouverture() {
       bouton.disabled = true;
       accueil.hidden = true;
-      etat('demarrage', TEXTES.ouverture);
+      etat('demarrage');
+      afficherPhase('chargement');
     },
+    camera() {
+      afficherPhase('camera');
+    },
+    // Caméra ouverte, téléchargement de targets.mind pas forcément fini.
     chargement() {
-      etat('demarrage', TEXTES.chargement);
+      afficherPhase('chargement');
+    },
+    preparation() {
+      afficherPhase('preparation');
+    },
+    // Avancement du téléchargement de targets.mind (total = 0 : inconnu).
+    progression(recu, total) {
+      pourcent = total > 0 ? Math.floor((100 * recu) / total) : null;
+      dataset.chargement = pourcent ?? '';
+      if (phase === 'chargement') afficherPhase('chargement');
     },
     scan: chercher,
     trouve(cible, video) {
