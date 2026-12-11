@@ -16,6 +16,7 @@ test('détecte le tableau et lit sa vidéo', async ({ page }) => {
 
   await expect(body).toHaveAttribute('data-state', 'trouve');
   await expect(body).toHaveAttribute('data-target', '0');
+  await expect(page.locator('#guidage')).toBeHidden(); // message masqué sur le tableau
   await expect(body).toHaveAttribute('data-video', 'playing');
 
   // La vidéo du tableau avance vraiment (pas seulement l'événement « playing »).

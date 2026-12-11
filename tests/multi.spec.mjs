@@ -33,6 +33,10 @@ test('chaque tableau lance sa vidéo, sans la recharger au retour', async ({ pag
   const historique = await cibles();
   console.log(`    cibles vues : ${historique.map(({ cible }) => cible).join(' → ')}`);
 
+  // Tableau perdu (mur entre deux tableaux) : retour au guidage.
+  const etats = await page.evaluate(() => window.__test.etats);
+  expect(etats.slice(etats.indexOf('trouve'))).toContain('scan');
+
   // Une seule vidéo par tableau, toutes créées par la page.
   const elements = await page.evaluate(() => window.__test.videos
     .filter((v) => v.src.includes('/assets/paintings/'))
