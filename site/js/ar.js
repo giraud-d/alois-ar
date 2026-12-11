@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { MindARThree } from 'mindar-image-three';
 import { obtenir, pauserSauf } from './videos.js';
+import { REGLAGES } from './config.js';
 
 const TARGETS = 'assets/targets.mind';
 
@@ -15,7 +16,10 @@ export async function demarrerAR({ conteneur, paintings, onEtat }) {
     container: conteneur,
     imageTargetSrc: TARGETS,
     maxTrack: 1,
+    ...REGLAGES.mindar,
+    uiLoading: 'no',
     uiScanning: 'no',
+    uiError: 'no',
   });
   const { renderer, scene, camera } = mindar;
 
