@@ -28,3 +28,15 @@ test('détecte le tableau et lit sa vidéo', async ({ page }) => {
   // Seule la vidéo du tableau filmé est chargée.
   expect(new Set(requetes.map((r) => r.slug))).toEqual(new Set(['un-printemps-sans-nom']));
 });
+
+test('?debug affiche le tableau détecté et les FPS du suivi', async ({ page }) => {
+  relayerConsole(page);
+  await page.goto('/?debug');
+  await page.getByRole('button', { name: 'Commencer' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-state', 'trouve');
+
+  const panneau = page.locator('#debug');
+  await expect(panneau).toContainText('tableau 0 (un-printemps-sans-nom)');
+  await expect(panneau).toContainText(/suivi [1-9]\d* i\/s/);
+  await expect(panneau).toContainText(/tremblement \d+\.\d px/);
+});

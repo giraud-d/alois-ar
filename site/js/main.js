@@ -3,6 +3,7 @@
 
 import { demarrerAR } from './ar.js';
 import { creerUI } from './ui.js';
+import { DEBUG } from './config.js';
 
 const conteneur = document.getElementById('ar');
 const ui = creerUI();
@@ -12,7 +13,8 @@ async function commencer() {
   try {
     const reponse = await fetch('assets/paintings.json');
     const paintings = await reponse.json();
-    await demarrerAR({ conteneur, paintings, ui });
+    const mindar = await demarrerAR({ conteneur, paintings, ui });
+    if (DEBUG) (await import('./debug.js')).demarrerDebug({ mindar, paintings });
   } catch (err) {
     console.error(`[page] échec du démarrage : ${err?.name ?? ''} ${err?.message ?? err}`);
     conteneur.replaceChildren();
