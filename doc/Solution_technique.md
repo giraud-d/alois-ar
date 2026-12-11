@@ -1,6 +1,6 @@
 # Solution technique – Animation AR des tableaux d'Aloïs
 
-Document de référence technique. Le besoin est décrit dans `Cadrage_Animation_AR_des_tableaux_d_alois.md` ; ce document le complète et le remplace sur deux points : **Android + Chrome d'abord** (pas d'iPhone disponible pour tester, iPhone traité plus tard) et **hébergement sur Cloudflare Pages**.
+Document de référence technique. Le besoin est décrit dans `Cadrage_Animation_AR_des_tableaux_d_alois.md` ; ce document le complète et le remplace sur deux points : **Android + Chrome d'abord** (pas d'iPhone disponible pour tester, iPhone traité plus tard) et **hébergement sur Cloudflare Workers (fichiers statiques)**.
 
 ## Principes
 
@@ -21,7 +21,7 @@ Document de référence technique. Le besoin est décrit dans `Cadrage_Animation
 | Outillage de dev | Node pour Playwright et les scripts (`package.json` à la racine), `adb` pour le téléphone | N'est jamais déployé |
 | Vidéos | MP4 H.264, sans son, 1080 px grand côté, `faststart`, < 8 Mo | Encodées avec ffmpeg depuis le master d'Aloïs |
 | Hébergement | Cloudflare Workers en fichiers statiques (`wrangler.jsonc` → `site/`), connecté au dépôt GitHub | HTTPS automatique, une URL de preview par branche. Le dashboard ne propose plus de créer un projet Pages (constaté au jalon 0) |
-| Domaine | Sous-domaine du domaine d'Aloïs déjà sur Cloudflare, ex. `ar.alois-lamotte.com` | À confirmer avec Aloïs (question ouverte du cadrage) |
+| Domaine | **`expo.alois-lamotte.com`**, sous-domaine du domaine d'Aloïs déjà sur Cloudflare | Domaine personnalisé du Worker, ajouté au jalon 7 |
 
 Importmap (versions vérifiées au jalon 1) :
 
@@ -55,7 +55,7 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 │   ├── index.html
 │   ├── _headers                  # en-têtes Cloudflare (cache des vidéos)
 │   ├── js/
-│   │   ├── main.js               # démarrage, bouton « Commencer »
+│   │   ├── main.js               # démarrage : import de ar.js et téléchargement de targets.mind dès l'ouverture, bouton « Commencer »
 │   │   ├── config.js             # réglages (lissage MindAR, caméra, guidage), surchargeables avec ?debug
 │   │   ├── ar.js                 # MindAR + three.js, un anchor par tableau, caméra, image synchronisée
 │   │   ├── videos.js             # chargement à la demande + cache
@@ -73,13 +73,15 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 │   ├── make-fixtures.mjs         # ref.jpg → .y4m de la fausse caméra (jalon 2)
 │   ├── check-targets.mjs         # analyse de reconnaissance des photos (jalon 3)
 │   ├── lib/mindar-compiler.mjs   # Compiler MindAR dans Chromium, partagé par build- et check-targets
-│   └── add-painting.mjs …        # ajout / retrait d'un tableau (jalon 6)
+│   ├── qr.mjs                    # QR code imprimable dans print/ (jalon 7)
+│   ├── check-prod.mjs            # contrôle d'un site déployé : cache, fichiers publiés (jalon 7)
+│   └── add-painting.mjs …        # ajout / retrait d'un tableau (jalon 6, reporté)
 ├── playwright.config.mjs         # tests e2e (jalon 2)
 ├── tests/                        # Playwright avec fausse caméra (jalon 2), fixtures/*.y4m générés
 ├── inbox/<slug>/                 # dépôt des fichiers bruts d'Aloïs (ignoré par git)
 ├── masters/                      # masters ProRes / PNG d'Aloïs (ignoré par git)
 ├── reports/                      # captures téléphone, analyses (ignoré par git)
-├── print/                        # QR code, grille de test terrain (jalons 7 et 8)
+├── print/                        # QR code (qr-<hôte>.svg), grille de test terrain (jalons 7 et 8)
 ├── package.json                  # outillage de dev uniquement
 └── .gitignore                    # inbox/, masters/, reports/, node_modules/, test-results/, *.y4m
 ```
@@ -99,8 +101,9 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 
 ## Fonctionnement de la page
 
-1. Écran d'accueil (titre, une phrase, bouton « Commencer »), puis « Ouverture de la caméra… » et « Chargement des tableaux… ».
-2. MindAR démarre avec `targets.mind` et crée un anchor par tableau. `ar.js` remplace `MindARThree._startVideo` (mind-ar 1.2.5, figé par l'importmap) : l'original rejette sans l'erreur de `getUserMedia` et ne demande aucune taille d'image. Le remplaçant fait la même vidéo, transmet l'erreur et demande `REGLAGES.camera` (1280×720 idéal).
+1. Dès l'ouverture de la page, pendant que le visiteur lit l'accueil (titre, une phrase, bouton « Commencer »), `main.js` lance en parallèle `import('./ar.js')` (three et MindAR depuis le CDN, ~600 Ko compressés) et le téléchargement de `targets.mind` (3,6 Mo pour 4 tableaux), lu par morceaux pour la progression puis gardé en URL blob. MindAR ne le télécharge pas lui-même : son `fetch` ne rejette jamais en cas d'échec réseau. Un échec donne l'écran `erreur` « Vérifie ta connexion à Internet ».
+   Au clic, **écran de chargement** (`#chargement`, `data-state=demarrage`) en trois phases : « Chargement des tableaux… N % » (barre en octets de `targets.mind`, tant que libs ou cibles manquent, `data-chargement` = pourcentage), « Ouverture de la caméra… », « Préparation… » (MindAR lit les cibles et compile ses shaders). Il disparaît au passage en `scan`. Temps en console (`[page] …`, `[ar] …`) depuis l'ouverture de la page.
+2. MindAR démarre avec `targets.mind` et crée un anchor par tableau. `ar.js` remplace `MindARThree._startVideo` (mind-ar 1.2.5, figé par l'importmap) : l'original rejette sans l'erreur de `getUserMedia` et ne demande aucune taille d'image. Le remplaçant fait la même vidéo, transmet l'erreur et demande `REGLAGES.camera` (1280×720 idéal), puis attend l'URL blob de `targets.mind` : la caméra est demandée sans attendre la fin du téléchargement.
 3. `onTargetFound(i)` : si la vidéo de `paintings[i]` n'est pas encore chargée, `js/videos.js` crée le `<video muted loop playsinline>` et sa texture et les garde en cache (`Map` par slug) ; `ar.js` ajoute alors le plan à l'anchor. On met en pause les autres vidéos (`pauserSauf`), puis on lit celle-ci. Aucune vidéo n'est chargée au démarrage.
 4. `onTargetLost(i)` : pause de la vidéo. Seule la vidéo de la cible courante met à jour `data-video`.
 5. Guidage (`js/ui.js`, état dans `body[data-state]`) : `accueil → demarrage → scan` (« Pointe un tableau ») `→ recule` (« Recule un peu pour voir tout le tableau », après `reculeApres` = 6 s sans détection) ; `trouve` masque le message ; tableau perdu → retour à `scan`.
@@ -180,6 +183,7 @@ Les `.y4m` (640×480, 30 i/s, 6 s, boucle sans saut, ≈ 80 Mo, ignorés par git
 - `tests/detection.spec.mjs` : `data-state=trouve`, `data-target=0`, `data-video=playing`, bandeau de guidage masqué, le `currentTime` de la vidéo du tableau avance, l'image synchronisée est affichée (vidéo caméra masquée, canvas non vide), seule la vidéo du tableau est demandée au réseau. Second test `/?debug` : l'overlay affiche le tableau 0 et un FPS de suivi non nul.
 - `tests/multi.spec.mjs` (`sequence.y4m`) : tous les index vus puis un retour sur un tableau déjà vu ; retour à `scan` après un `trouve` (tableau perdu) ; un seul élément vidéo par tableau ; à chaque lecture, seule la vidéo de la cible joue ; chaque `loop.mp4` n'est demandé qu'après la première détection de son tableau.
 - `tests/negatif.spec.mjs` : « Pointe un tableau », puis après 10 s de scan `recule` et « Recule un peu… » ; historique `accueil → demarrage → scan → recule`, aucune vidéo lue ni demandée.
+- `tests/chargement.spec.mjs` : `targets.mind` retenu 4 s → écran « Chargement des tableaux… » visible, bandeau masqué, puis détection, `data-chargement=100` ; `targets.mind` coupé → écran `erreur` « Vérifie ta connexion » (au lieu d'un blocage).
 - `tests/camera-refusee.spec.mjs` (sans fausse caméra, `getUserMedia` remplacé par un rejet) : `NotAllowedError` → écran « La caméra est bloquée », « Réessayer » ramène à l'accueil ; `NotReadableError` → écran `erreur` avec son message.
 
 Tourne en headless sans réglage GPU (WebGL par SwiftShader), `npm test`, ~40 s. Il permet à Claude de vérifier son travail sans le téléphone.
@@ -201,9 +205,9 @@ Worker `alois-ar` sans code, qui ne sert que des fichiers. Config dans `wrangler
 | Commande d'aperçu | `npx wrangler versions upload` |
 | Builds d'aperçu | activés |
 | Cloudflare Access | désactivé |
-| Custom domain | `ar.alois-lamotte.com` (ou autre sous-domaine) : Worker → Paramètres → Domaines et routes → Ajouter un domaine personnalisé (jalon 7) |
+| Custom domain | `expo.alois-lamotte.com` : Worker → Paramètres → Domaines et routes → Ajouter un domaine personnalisé (jalon 7) |
 
-- **Production** : chaque push sur `main` déploie sur `https://alois-ar.giraud-d.workers.dev` (puis sur le domaine).
+- **Production** : chaque push sur `main` déploie sur `https://expo.alois-lamotte.com` (et `https://alois-ar.giraud-d.workers.dev`). Contrôle après déploiement : `npm run check-prod` (cache, fichiers publiés, 404 hors de `site/`).
 - **Preview** : chaque push sur une autre branche publie une version avec un alias de branche : `https://<branche>-alois-ar.giraud-d.workers.dev`, en HTTPS. Pratique pour tester en 4G avant de fusionner.
 - **Contrôle local** : `npx wrangler deploy --dry-run` liste les fichiers qui seraient publiés (sans compte).
 - **Qui fait quoi** : la connexion du dépôt (jalon 0) et le domaine personnalisé (jalon 7) se font une fois dans le dashboard, par l'utilisateur. Ensuite Claude pousse les branches, récupère l'URL de preview dans les check-runs GitHub du commit (`gh api repos/{owner}/{repo}/commits/{sha}/check-runs`) et fusionne dans `main` après accord.
@@ -216,8 +220,12 @@ Worker `alois-ar` sans code, qui ne sert que des fichiers. Config dans `wrangler
   Cache-Control: public, max-age=86400
 
 /assets/targets.mind
-  Cache-Control: public, max-age=3600
+  Cache-Control: public, max-age=0, must-revalidate
 ```
+
+`targets.mind` est revalidé à chaque visite (réponse 304 grâce à l'ETag, sans retélécharger les 3,6 Mo), comme `paintings.json`, `index.html` et `js/` (défaut des fichiers statiques Workers) : les index des cibles et l'ordre de `paintings.json` restent d'accord après un ajout de tableau. Avec 1 h de cache (réglage d'avant le jalon 7), un visiteur pouvait voir la vidéo d'un autre tableau. Une vidéo remplacée sous le même nom peut rester en cache jusqu'à 24 h. Les requêtes `Range` sur les vidéos reçoivent une réponse 200 (fichier entier), et Chrome Android les lit quand même.
+
+**QR code** : `npm run qr -- https://expo.alois-lamotte.com` → `print/qr-expo.alois-lamotte.com.svg` (70 × 85 mm, correction Q, « Flashe-moi »).
 
 ## Plus tard (hors MVP Android)
 
