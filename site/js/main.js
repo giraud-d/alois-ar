@@ -1,4 +1,4 @@
-// Démarrage : bouton « Commencer » → MindAR sur le premier tableau.
+// Démarrage : bouton « Commencer » → MindAR sur tous les tableaux de paintings.json.
 // L'état est exposé sur <body> pour les tests et phone:inspect :
 //   data-state  accueil | demarrage | scan | trouve | erreur
 //   data-target index du tableau détecté (vide sinon)
@@ -26,7 +26,7 @@ async function commencer() {
     const reponse = await fetch('assets/paintings.json');
     const paintings = await reponse.json();
     accueil.hidden = true;
-    await demarrerAR({ conteneur, painting: paintings[0], onEtat: exposer });
+    await demarrerAR({ conteneur, paintings, onEtat: exposer });
   } catch (err) {
     // MindAR rejette sans détail si la caméra est refusée.
     console.error(`[page] échec du démarrage : ${err?.name ?? ''} ${err?.message ?? err}`);

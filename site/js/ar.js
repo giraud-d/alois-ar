@@ -1,13 +1,16 @@
-// MindAR + three.js : un tableau, sa boucle vidéo plaquée sur la toile.
+// MindAR + three.js : un anchor par tableau de paintings.json (même ordre que
+// targets.mind), la boucle vidéo du tableau détecté plaquée sur la toile.
 
 import * as THREE from 'three';
 import { MindARThree } from 'mindar-image-three';
+import { obtenir, pauserSauf } from './videos.js';
 
 const TARGETS = 'assets/targets.mind';
 
 // Démarre la caméra et le suivi. onEtat({ etat, cible, video }) est appelé
-// à chaque changement : etat 'scan' ou 'trouve', video 'playing' ou 'paused'.
-export async function demarrerAR({ conteneur, painting, onEtat }) {
+// à chaque changement : etat 'scan' ou 'trouve', cible = index du tableau,
+// video 'playing' ou 'paused' (vidéo de la cible courante).
+export async function demarrerAR({ conteneur, paintings, onEtat }) {
   const mindar = new MindARThree({
     container: conteneur,
     imageTargetSrc: TARGETS,
@@ -16,50 +19,55 @@ export async function demarrerAR({ conteneur, painting, onEtat }) {
   });
   const { renderer, scene, camera } = mindar;
 
-  const video = document.createElement('video');
-  video.src = `assets/paintings/${painting.slug}/loop.mp4`;
-  video.muted = true;
-  video.loop = true;
-  video.playsInline = true;
-  video.preload = 'auto';
-  video.crossOrigin = 'anonymous';
-
-  const texture = new THREE.VideoTexture(video);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  // Unité de l'anchor MindAR = largeur de la cible, déjà centrée sur elle.
-  const plan = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, painting.height / painting.width),
-    new THREE.MeshBasicMaterial({ map: texture }),
-  );
-
   let etat = { etat: 'scan', cible: null, video: null };
   const signaler = (changement) => {
     etat = { ...etat, ...changement };
     onEtat(etat);
   };
-  video.addEventListener('playing', () => {
-    console.log(`[ar] lecture ${painting.slug}`);
-    signaler({ video: 'playing' });
-  });
-  video.addEventListener('pause', () => {
-    console.log(`[ar] pause ${painting.slug}`);
-    signaler({ video: 'paused' });
+
+  // Vidéo du tableau i, créée (avec son plan) au premier targetFound.
+  const prepares = new Set();
+  function preparer(i, anchor) {
+    const painting = paintings[i];
+    const { video, texture } = obtenir(painting);
+    if (prepares.has(i)) return video;
+    prepares.add(i);
+
+    // Unité de l'anchor MindAR = largeur de la cible, déjà centrée sur elle.
+    anchor.group.add(new THREE.Mesh(
+      new THREE.PlaneGeometry(1, painting.height / painting.width),
+      new THREE.MeshBasicMaterial({ map: texture }),
+    ));
+    // Seule la vidéo de la cible courante pilote data-video : la pause tardive
+    // de l'ancien tableau n'écrase pas l'état du nouveau.
+    video.addEventListener('playing', () => {
+      console.log(`[ar] lecture ${painting.slug}`);
+      if (etat.cible === i) signaler({ video: 'playing' });
+    });
+    video.addEventListener('pause', () => {
+      console.log(`[ar] pause ${painting.slug}`);
+      if (etat.cible === i) signaler({ video: 'paused' });
+    });
+    return video;
+  }
+
+  paintings.forEach((painting, i) => {
+    const anchor = mindar.addAnchor(i);
+    anchor.onTargetFound = () => {
+      console.log(`[ar] trouvé ${i} (${painting.slug})`);
+      const video = preparer(i, anchor);
+      pauserSauf(painting.slug);
+      signaler({ etat: 'trouve', cible: i, video: video.paused ? 'paused' : 'playing' });
+      video.play().catch((err) => console.error(`[ar] lecture impossible : ${err.name} ${err.message}`));
+    };
+    anchor.onTargetLost = () => {
+      console.log(`[ar] perdu ${i} (${painting.slug})`);
+      obtenir(painting).video.pause();
+      signaler({ etat: 'scan', cible: null, video: 'paused' });
+    };
   });
 
-  const anchor = mindar.addAnchor(0);
-  anchor.group.add(plan);
-  anchor.onTargetFound = () => {
-    console.log(`[ar] trouvé 0 (${painting.slug})`);
-    signaler({ etat: 'trouve', cible: 0 });
-    video.play().catch((err) => console.error(`[ar] lecture impossible : ${err.name} ${err.message}`));
-  };
-  anchor.onTargetLost = () => {
-    console.log(`[ar] perdu 0 (${painting.slug})`);
-    signaler({ etat: 'scan', cible: null });
-    video.pause();
-  };
-
-  console.log('[ar] démarrage MindAR');
+  console.log(`[ar] démarrage MindAR (${paintings.length} tableaux)`);
   await mindar.start();
   const { videoWidth, videoHeight } = conteneur.querySelector('video');
   console.log(`[ar] suivi actif, caméra ${videoWidth}x${videoHeight}`);

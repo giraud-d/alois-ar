@@ -88,8 +88,8 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 
 ```json
 [
-  { "slug": "un-printemps-sans-nom", "title": "Un printemps sans nom", "width": 1, "height": 1.25 },
-  { "slug": "celeste-ii", "title": "Céleste II", "width": 1, "height": 1 }
+  { "slug": "un-printemps-sans-nom", "title": "Un printemps sans nom", "width": 1, "height": 1.1297 },
+  { "slug": "celeste", "title": "Céleste", "width": 1, "height": 1.0075 }
 ]
 ```
 
@@ -99,8 +99,8 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 
 1. Écran d'accueil avec un bouton « Commencer » (lance la caméra).
 2. MindAR démarre avec `targets.mind` et crée un anchor par tableau.
-3. `onTargetFound(i)` : si la vidéo de `paintings[i]` n'est pas encore chargée, on crée le `<video muted loop playsinline>` et sa texture, on la garde en cache (`Map`), puis on la lit.
-4. `onTargetLost(i)` : pause de la vidéo.
+3. `onTargetFound(i)` : si la vidéo de `paintings[i]` n'est pas encore chargée, `js/videos.js` crée le `<video muted loop playsinline>` et sa texture et les garde en cache (`Map` par slug) ; `ar.js` ajoute alors le plan à l'anchor. On met en pause les autres vidéos (`pauserSauf`), puis on lit celle-ci. Aucune vidéo n'est chargée au démarrage.
+4. `onTargetLost(i)` : pause de la vidéo. Seule la vidéo de la cible courante met à jour `data-video`.
 5. Guidage : « pointe un tableau », puis « recule un peu » après quelques secondes sans détection.
 6. Caméra refusée (`NotAllowedError`) : message expliquant comment l'autoriser dans Chrome Android.
 7. `?debug` dans l'URL : affichage de l'index détecté et des FPS.
@@ -122,6 +122,19 @@ ffmpeg -i masters/<slug>.mov -an \
 `scale` porte sur le grand côté (`-2:1080` pour une vidéo en portrait). La cadence source est conservée (24 i/s pour « Un printemps sans nom »).
 
 Contrôles : poids < 8 Mo (monter le `-crf` sinon), même ratio que `ref.jpg`, boucle propre.
+
+**Vidéo de test** (tableau dont la vidéo d'Aloïs n'existe pas encore) : depuis `ref.jpg` (`scale=-2:1080` sur la photo, dimensions paires), boucle de 8 s à 24 i/s. Elle doit se voir **nettement** : une variation discrète (teinte ±25°, zoom 5 %) passe inaperçue une fois calée sur la toile (constaté au jalon 4).
+
+```bash
+ffmpeg -i ref.jpg -an -vf "scale=iw*4:ih*4:flags=lanczos,\
+zoompan=z='1+0.06*(1-cos(2*PI*on/192))':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=192:s=<W>x<H>:fps=24,\
+setsar=1,hue=h='360*t/8',\
+drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='VIDÉO DE TEST':fontsize=w/12:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=w/60:x=(w-text_w)/2:y=h-text_h-h/12,\
+format=yuv420p" -frames:v 192 -c:v libx264 -crf 26 -preset slow \
+  -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -movflags +faststart loop.mp4
+```
+
+`<W>x<H>` = dimensions de `ref.jpg`. L'agrandissement ×4 évite les à-coups de `zoompan` ; `setsar=1` corrige le rapport de pixels qu'il laisse.
 
 **`ref.jpg` à partir de la vidéo** : si la photo fournie ne couvre pas la toile entière, la médiane temporelle de la vidéo encodée donne la toile fixe, au ratio exact :
 
@@ -159,12 +172,13 @@ Secours manuel : `chrome://inspect/#devices` sur le PC, « Port forwarding » `8
 --use-file-for-fake-video-capture=tests/fixtures/<slug>.y4m
 ```
 
-Les `.y4m` (640×480, 30 i/s, 6 s, boucle sans saut, ≈ 80 Mo, ignorés par git) sont générés par `scripts/make-fixtures.mjs` (`npm run fixtures`, appelé par le global setup des tests) : chaque `ref.jpg` de `paintings.json` sur un mur gris avec zoom et déplacement lents, plus `sans-rapport.y4m` (fractale `mandelbrot` de ffmpeg).
+Les `.y4m` (640×480, 30 i/s, 6 s, boucle sans saut, ≈ 80 Mo, ignorés par git) sont générés par `scripts/make-fixtures.mjs` (`npm run fixtures`, appelé par le global setup des tests) : chaque `ref.jpg` de `paintings.json` sur un mur gris avec zoom et déplacement lents, `sequence.y4m` (tous les tableaux l'un après l'autre, 3 s chacun + 1 s de mur, 15 i/s) et `sans-rapport.y4m` (fractale `mandelbrot` de ffmpeg).
 
-- `tests/detection.spec.mjs` : `data-state=trouve`, `data-target=0`, `data-video=playing`, et le `currentTime` de la vidéo du tableau avance.
-- `tests/negatif.spec.mjs` : 10 s de scan, l'historique de `data-state` reste `accueil → demarrage → scan`, aucune vidéo lue.
+- `tests/detection.spec.mjs` : `data-state=trouve`, `data-target=0`, `data-video=playing`, le `currentTime` de la vidéo du tableau avance, seule sa vidéo est demandée au réseau.
+- `tests/multi.spec.mjs` (`sequence.y4m`) : tous les index vus puis un retour sur un tableau déjà vu ; un seul élément vidéo par tableau ; à chaque lecture, seule la vidéo de la cible joue ; chaque `loop.mp4` n'est demandé qu'après la première détection de son tableau.
+- `tests/negatif.spec.mjs` : 10 s de scan, l'historique de `data-state` reste `accueil → demarrage → scan`, aucune vidéo lue ni demandée.
 
-Tourne en headless sans réglage GPU (WebGL par SwiftShader), `npm test`, ~20 s. Il permet à Claude de vérifier son travail sans le téléphone.
+Tourne en headless sans réglage GPU (WebGL par SwiftShader), `npm test`, ~40 s. Il permet à Claude de vérifier son travail sans le téléphone.
 
 ## Cloudflare Workers (fichiers statiques)
 
