@@ -16,6 +16,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 8080;
 const CDP_PORT = 9222;
 const LOCAL_URL = `http://localhost:${PORT}`;
+const PROD_URL = 'https://expo.alois-lamotte.com';
 const CHROME = 'com.android.chrome';
 
 function adb(...args) {
@@ -79,13 +80,13 @@ async function pickPage(browser, urlPrefix) {
   if (pages.length === 0) fail('Aucun onglet ouvert dans Chrome sur le téléphone.');
   const wanted = urlPrefix
     ? (u) => u.startsWith(urlPrefix)
-    : (u) => u.startsWith(LOCAL_URL) || u.includes('.workers.dev') || u.includes('.pages.dev');
+    : (u) => u.startsWith(LOCAL_URL) || u.startsWith(PROD_URL) || u.includes('.workers.dev') || u.includes('.pages.dev');
   // Les onglets localhost d'abord : un vieil onglet de preview peut se dire visible lui aussi.
   const candidates = pages.filter((p) => wanted(p.url()))
     .sort((a, b) => b.url().startsWith(LOCAL_URL) - a.url().startsWith(LOCAL_URL));
   // On ne lit jamais un onglet sans rapport avec le projet.
   if (candidates.length === 0) {
-    fail(`Aucun onglet du projet (${urlPrefix ?? `${LOCAL_URL}, *.workers.dev ou *.pages.dev`}). Lance d'abord npm run phone.`);
+    fail(`Aucun onglet du projet (${urlPrefix ?? `${LOCAL_URL}, ${PROD_URL}, *.workers.dev ou *.pages.dev`}). Lance d'abord npm run phone.`);
   }
   // Préfère l'onglet au premier plan, sinon l'y ramène (la capture d'un onglet masqué bloque).
   for (const p of candidates) {

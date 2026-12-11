@@ -8,8 +8,8 @@ import { creerUI } from './ui.js';
 import { DEBUG } from './config.js';
 
 const TARGETS = 'assets/targets.mind';
-const debut = performance.now();
-const secondes = () => ((performance.now() - debut) / 1000).toFixed(1);
+// Temps en console depuis l'ouverture de la page (même origine que dans ar.js).
+const secondes = () => (performance.now() / 1000).toFixed(1);
 
 const conteneur = document.getElementById('ar');
 const ui = creerUI();
