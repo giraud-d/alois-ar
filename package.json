@@ -10,10 +10,13 @@
     "build-targets": "node scripts/build-targets.mjs",
     "test": "playwright test",
     "fixtures": "node scripts/make-fixtures.mjs",
-    "check-targets": "node scripts/check-targets.mjs"
+    "check-targets": "node scripts/check-targets.mjs",
+    "qr": "node scripts/qr.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
+    "jsqr": "^1.4.0",
+    "qrcode": "^1.5.4",
     "serve": "^14.2.8"
   }
 }
