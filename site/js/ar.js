@@ -4,26 +4,93 @@
 import * as THREE from 'three';
 import { MindARThree } from 'mindar-image-three';
 import { obtenir, pauserSauf } from './videos.js';
+import { REGLAGES } from './config.js';
 
 const TARGETS = 'assets/targets.mind';
 
-// Démarre la caméra et le suivi. onEtat({ etat, cible, video }) est appelé
-// à chaque changement : etat 'scan' ou 'trouve', cible = index du tableau,
-// video 'playing' ou 'paused' (vidéo de la cible courante).
-export async function demarrerAR({ conteneur, paintings, onEtat }) {
+// Remplace MindARThree._startVideo (mind-ar 1.2.5, version figée par
+// l'importmap) : l'original rejette sans l'erreur de getUserMedia, ce qui
+// empêche de reconnaître une caméra refusée (NotAllowedError), et ne demande
+// aucune taille d'image. Même vidéo que l'original, sinon.
+async function ouvrirCamera(mindar) {
+  const video = document.createElement('video');
+  video.setAttribute('autoplay', '');
+  video.setAttribute('muted', '');
+  video.setAttribute('playsinline', '');
+  Object.assign(video.style, { position: 'absolute', top: '0px', left: '0px', zIndex: '-2' });
+  mindar.video = video;
+  mindar.container.appendChild(video);
+
+  const contraintes = { facingMode: 'environment' };
+  if (REGLAGES.camera) {
+    contraintes.width = { ideal: REGLAGES.camera.width };
+    contraintes.height = { ideal: REGLAGES.camera.height };
+  }
+  const flux = await navigator.mediaDevices.getUserMedia({ audio: false, video: contraintes });
+  await new Promise((resolve) => {
+    video.addEventListener('loadedmetadata', resolve, { once: true });
+    video.srcObject = flux;
+  });
+  video.setAttribute('width', video.videoWidth);
+  video.setAttribute('height', video.videoHeight);
+}
+
+// Affiche l'image que MindAR vient d'analyser au lieu de la vidéo caméra en
+// direct : sinon l'écran montre une image plus récente que celle qui a servi à
+// placer le tableau, et la vidéo glisse sur la toile au moindre mouvement de
+// la main. L'image est copiée quand le suivi la lit (inputLoader.loadInput)
+// et affichée à la fin du tour (processDone), quand sa position est publiée.
+function synchroniserImage(mindar) {
+  const { video, controller } = mindar;
+  const fabriquer = () => {
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth;
+    c.height = video.videoHeight;
+    return c;
+  };
+  const tampon = fabriquer();
+  const ecran = fabriquer();
+  const ctxTampon = tampon.getContext('2d');
+  const ctxEcran = ecran.getContext('2d');
+  const caler = () => {
+    for (const prop of ['position', 'top', 'left', 'width', 'height', 'zIndex']) ecran.style[prop] = video.style[prop];
+  };
+  caler();
+  window.addEventListener('resize', caler); // après celui de MindAR, qui recalcule la vidéo
+  video.after(ecran);
+  video.style.visibility = 'hidden';
+
+  const charger = controller.inputLoader.loadInput.bind(controller.inputLoader);
+  controller.inputLoader.loadInput = (input) => {
+    ctxTampon.drawImage(input, 0, 0);
+    return charger(input);
+  };
+  const onUpdate = controller.onUpdate;
+  controller.onUpdate = (data) => {
+    onUpdate(data);
+    if (data.type === 'processDone') ctxEcran.drawImage(tampon, 0, 0);
+  };
+}
+
+// Démarre la caméra et le suivi, renvoie l'instance MindARThree.
+// ui : l'automate de js/ui.js (chargement, scan, trouve, perdu, video).
+export async function demarrerAR({ conteneur, paintings, ui }) {
   const mindar = new MindARThree({
     container: conteneur,
     imageTargetSrc: TARGETS,
     maxTrack: 1,
+    ...REGLAGES.mindar,
+    uiLoading: 'no',
     uiScanning: 'no',
+    uiError: 'no',
   });
+  mindar._startVideo = async () => {
+    await ouvrirCamera(mindar);
+    ui.chargement();
+  };
   const { renderer, scene, camera } = mindar;
 
-  let etat = { etat: 'scan', cible: null, video: null };
-  const signaler = (changement) => {
-    etat = { ...etat, ...changement };
-    onEtat(etat);
-  };
+  let cible = null; // index du tableau suivi
 
   // Vidéo du tableau i, créée (avec son plan) au premier targetFound.
   const prepares = new Set();
@@ -42,11 +109,11 @@ export async function demarrerAR({ conteneur, paintings, onEtat }) {
     // de l'ancien tableau n'écrase pas l'état du nouveau.
     video.addEventListener('playing', () => {
       console.log(`[ar] lecture ${painting.slug}`);
-      if (etat.cible === i) signaler({ video: 'playing' });
+      if (cible === i) ui.video('playing');
     });
     video.addEventListener('pause', () => {
       console.log(`[ar] pause ${painting.slug}`);
-      if (etat.cible === i) signaler({ video: 'paused' });
+      if (cible === i) ui.video('paused');
     });
     return video;
   }
@@ -57,20 +124,30 @@ export async function demarrerAR({ conteneur, paintings, onEtat }) {
       console.log(`[ar] trouvé ${i} (${painting.slug})`);
       const video = preparer(i, anchor);
       pauserSauf(painting.slug);
-      signaler({ etat: 'trouve', cible: i, video: video.paused ? 'paused' : 'playing' });
+      cible = i;
+      ui.trouve(i, video.paused ? 'paused' : 'playing');
       video.play().catch((err) => console.error(`[ar] lecture impossible : ${err.name} ${err.message}`));
     };
     anchor.onTargetLost = () => {
       console.log(`[ar] perdu ${i} (${painting.slug})`);
       obtenir(painting).video.pause();
-      signaler({ etat: 'scan', cible: null, video: 'paused' });
+      if (cible !== i) return;
+      cible = null;
+      ui.perdu();
     };
   });
 
-  console.log(`[ar] démarrage MindAR (${paintings.length} tableaux)`);
-  await mindar.start();
-  const { videoWidth, videoHeight } = conteneur.querySelector('video');
-  console.log(`[ar] suivi actif, caméra ${videoWidth}x${videoHeight}`);
+  console.log(`[ar] démarrage MindAR (${paintings.length} tableaux)`, JSON.stringify(REGLAGES.mindar));
+  try {
+    await mindar.start();
+  } catch (err) {
+    mindar.video?.srcObject?.getTracks().forEach((piste) => piste.stop());
+    throw err;
+  }
+  if (REGLAGES.synchroImage) synchroniserImage(mindar);
+  const { videoWidth, videoHeight } = mindar.video;
+  console.log(`[ar] suivi actif, caméra ${videoWidth}x${videoHeight}, image synchronisée : ${REGLAGES.synchroImage}`);
   renderer.setAnimationLoop(() => renderer.render(scene, camera));
-  signaler({});
+  ui.scan();
+  return mindar;
 }

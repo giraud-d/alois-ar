@@ -56,9 +56,11 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 │   ├── _headers                  # en-têtes Cloudflare (cache des vidéos)
 │   ├── js/
 │   │   ├── main.js               # démarrage, bouton « Commencer »
-│   │   ├── ar.js                 # MindAR + three.js, un anchor par tableau
+│   │   ├── config.js             # réglages (lissage MindAR, caméra, guidage), surchargeables avec ?debug
+│   │   ├── ar.js                 # MindAR + three.js, un anchor par tableau, caméra, image synchronisée
 │   │   ├── videos.js             # chargement à la demande + cache
-│   │   └── ui.js                 # états de guidage
+│   │   ├── ui.js                 # automate de guidage, écrans d'erreur
+│   │   └── debug.js              # overlay ?debug (chargé à la demande)
 │   └── assets/
 │       ├── targets.mind          # cible MindAR (tous les tableaux)
 │       ├── paintings.json        # liste des tableaux, ordre = index dans targets.mind
@@ -97,15 +99,16 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 
 ## Fonctionnement de la page
 
-1. Écran d'accueil avec un bouton « Commencer » (lance la caméra).
-2. MindAR démarre avec `targets.mind` et crée un anchor par tableau.
+1. Écran d'accueil (titre, une phrase, bouton « Commencer »), puis « Ouverture de la caméra… » et « Chargement des tableaux… ».
+2. MindAR démarre avec `targets.mind` et crée un anchor par tableau. `ar.js` remplace `MindARThree._startVideo` (mind-ar 1.2.5, figé par l'importmap) : l'original rejette sans l'erreur de `getUserMedia` et ne demande aucune taille d'image. Le remplaçant fait la même vidéo, transmet l'erreur et demande `REGLAGES.camera` (1280×720 idéal).
 3. `onTargetFound(i)` : si la vidéo de `paintings[i]` n'est pas encore chargée, `js/videos.js` crée le `<video muted loop playsinline>` et sa texture et les garde en cache (`Map` par slug) ; `ar.js` ajoute alors le plan à l'anchor. On met en pause les autres vidéos (`pauserSauf`), puis on lit celle-ci. Aucune vidéo n'est chargée au démarrage.
 4. `onTargetLost(i)` : pause de la vidéo. Seule la vidéo de la cible courante met à jour `data-video`.
-5. Guidage : « pointe un tableau », puis « recule un peu » après quelques secondes sans détection.
-6. Caméra refusée (`NotAllowedError`) : message expliquant comment l'autoriser dans Chrome Android.
-7. `?debug` dans l'URL : affichage de l'index détecté et des FPS.
+5. Guidage (`js/ui.js`, état dans `body[data-state]`) : `accueil → demarrage → scan` (« Pointe un tableau ») `→ recule` (« Recule un peu pour voir tout le tableau », après `reculeApres` = 6 s sans détection) ; `trouve` masque le message ; tableau perdu → retour à `scan`.
+6. Caméra refusée (`NotAllowedError`) : écran `camera-refusee` qui explique comment l'autoriser dans Chrome Android (icône à gauche de l'adresse → Autorisations → Caméra), bouton « Réessayer » (recharge). Autres erreurs (`NotReadableError` caméra occupée, `NotFoundError`, réseau) : écran `erreur` avec un message dédié.
+7. **Image synchronisée** : la vidéo caméra est masquée, et un canvas affiche l'image que MindAR vient d'analyser. Elle est copiée quand le suivi la lit (`controller.inputLoader.loadInput`), puis affichée à la fin du tour (`processDone`), quand sa position est publiée. Sans cela, l'écran montre une image plus récente que celle qui a servi au calage, et la vidéo du tableau glisse sur la toile au moindre mouvement de main.
+8. `?debug` dans l'URL : overlay avec le tableau détecté, les FPS du suivi (tours de MindAR) et du rendu, la caméra, les réglages, les à-coups (écart de la position d'un coin à sa moyenne glissante sur ~150 ms) et l'écart-type. Le même résumé part en `console.log('[debug] …')` toutes les 2 s. Chaque réglage peut être surchargé par l'URL, pour comparer sur le téléphone sans redéployer : `?debug&filterBeta=1000&filterMinCF=0.0003&camera=640x480` (ou `camera=auto`)`&synchro=0`.
 
-Réglages MindAR utiles : `maxTrack: 1`, `filterMinCF` et `filterBeta` (lissage des tremblements), `warmupTolerance` et `missTolerance` (sensibilité de détection et de perte).
+**Réglages (`js/config.js`, objet `REGLAGES`)** : `maxTrack: 1` ; lissage `filterMinCF` 0,001 et `filterBeta` 1 (défaut MindAR : 1000) ; `warmupTolerance` et `missTolerance` à 5 (défauts) ; caméra 1280×720 (suivi ~50 i/s sur le Pixel 9a, contre ~55 en 480×640) ; image synchronisée. Ces valeurs sont issues de la comparaison du jalon 5 (Suivi de `Workflow_jalons.md`). Un tremblement résiduel au repos reste à juger sur la vraie toile au jalon 8.
 
 ## Encodage des vidéos
 
@@ -174,9 +177,10 @@ Secours manuel : `chrome://inspect/#devices` sur le PC, « Port forwarding » `8
 
 Les `.y4m` (640×480, 30 i/s, 6 s, boucle sans saut, ≈ 80 Mo, ignorés par git) sont générés par `scripts/make-fixtures.mjs` (`npm run fixtures`, appelé par le global setup des tests) : chaque `ref.jpg` de `paintings.json` sur un mur gris avec zoom et déplacement lents, `sequence.y4m` (tous les tableaux l'un après l'autre, 3 s chacun + 1 s de mur, 15 i/s) et `sans-rapport.y4m` (fractale `mandelbrot` de ffmpeg).
 
-- `tests/detection.spec.mjs` : `data-state=trouve`, `data-target=0`, `data-video=playing`, le `currentTime` de la vidéo du tableau avance, seule sa vidéo est demandée au réseau.
-- `tests/multi.spec.mjs` (`sequence.y4m`) : tous les index vus puis un retour sur un tableau déjà vu ; un seul élément vidéo par tableau ; à chaque lecture, seule la vidéo de la cible joue ; chaque `loop.mp4` n'est demandé qu'après la première détection de son tableau.
-- `tests/negatif.spec.mjs` : 10 s de scan, l'historique de `data-state` reste `accueil → demarrage → scan`, aucune vidéo lue ni demandée.
+- `tests/detection.spec.mjs` : `data-state=trouve`, `data-target=0`, `data-video=playing`, bandeau de guidage masqué, le `currentTime` de la vidéo du tableau avance, l'image synchronisée est affichée (vidéo caméra masquée, canvas non vide), seule la vidéo du tableau est demandée au réseau. Second test `/?debug` : l'overlay affiche le tableau 0 et un FPS de suivi non nul.
+- `tests/multi.spec.mjs` (`sequence.y4m`) : tous les index vus puis un retour sur un tableau déjà vu ; retour à `scan` après un `trouve` (tableau perdu) ; un seul élément vidéo par tableau ; à chaque lecture, seule la vidéo de la cible joue ; chaque `loop.mp4` n'est demandé qu'après la première détection de son tableau.
+- `tests/negatif.spec.mjs` : « Pointe un tableau », puis après 10 s de scan `recule` et « Recule un peu… » ; historique `accueil → demarrage → scan → recule`, aucune vidéo lue ni demandée.
+- `tests/camera-refusee.spec.mjs` (sans fausse caméra, `getUserMedia` remplacé par un rejet) : `NotAllowedError` → écran « La caméra est bloquée », « Réessayer » ramène à l'accueil ; `NotReadableError` → écran `erreur` avec son message.
 
 Tourne en headless sans réglage GPU (WebGL par SwiftShader), `npm test`, ~40 s. Il permet à Claude de vérifier son travail sans le téléphone.
 

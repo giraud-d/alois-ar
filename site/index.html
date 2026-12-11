@@ -29,36 +29,76 @@
       inset: 0;
       overflow: hidden;
     }
-    #accueil {
+    .ecran {
       position: fixed;
       inset: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 1.5rem;
+      gap: 1.25rem;
       padding: 2rem;
       text-align: center;
+      background: #000;
+      line-height: 1.45;
     }
-    #accueil[hidden] { display: none; }
-    #commencer {
+    .ecran[hidden], #guidage[hidden] { display: none; }
+    .ecran h1, .ecran h2 { margin: 0; font-weight: 600; }
+    .ecran h1 { font-size: 1.6rem; }
+    .ecran h2 { font-size: 1.3rem; }
+    .ecran p, .ecran ol { margin: 0; max-width: 22rem; }
+    .ecran ol { text-align: left; padding-left: 1.4rem; }
+    .ecran li + li { margin-top: 0.4rem; }
+    .ecran button {
       font: inherit;
-      font-size: 1.25rem;
-      padding: 0.9rem 2.2rem;
+      font-size: 1.15rem;
+      padding: 0.85rem 2.2rem;
       border: 0;
       border-radius: 999px;
       background: #fff;
       color: #000;
     }
-    #message { max-width: 22rem; line-height: 1.4; }
+    .ecran button:disabled { opacity: 0.5; }
+    #guidage {
+      position: fixed;
+      left: 50%;
+      bottom: calc(2.5rem + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      margin: 0;
+      max-width: calc(100% - 3rem);
+      box-sizing: border-box;
+      padding: 0.7rem 1.3rem;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.65);
+      font-size: 1.1rem;
+      text-align: center;
+      z-index: 10;
+    }
   </style>
 </head>
 <body>
   <div id="ar"></div>
-  <div id="accueil">
+  <section id="accueil" class="ecran">
+    <h1>Les tableaux d'Aloïs</h1>
+    <p>Vise un tableau avec ton téléphone pour le voir s'animer.</p>
     <button id="commencer" type="button">Commencer</button>
-    <p id="message" role="status"></p>
-  </div>
+  </section>
+  <p id="guidage" role="status" hidden></p>
+  <section id="camera-refusee" class="ecran" hidden>
+    <h2>La caméra est bloquée</h2>
+    <p>Pour voir les tableaux s'animer, cette page a besoin de la caméra. Pour l'autoriser dans Chrome :</p>
+    <ol>
+      <li>touche l'icône à gauche de l'adresse du site, en haut de l'écran ;</li>
+      <li>dans « Autorisations », active « Caméra » ;</li>
+      <li>puis touche « Réessayer ».</li>
+    </ol>
+    <button type="button" data-reessayer>Réessayer</button>
+  </section>
+  <section id="erreur" class="ecran" hidden>
+    <h2>Impossible de démarrer</h2>
+    <p id="erreur-texte"></p>
+    <button type="button" data-reessayer>Réessayer</button>
+  </section>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

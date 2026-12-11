@@ -1,0 +1,46 @@
+// Réglages de la page, regroupés ici.
+// Avec ?debug dans l'URL, chaque valeur peut être surchargée par un paramètre
+// du même nom, pour comparer des réglages sur le téléphone sans redéployer :
+//   ?debug&filterMinCF=0.0001&filterBeta=10&missTolerance=10&camera=640x480&synchro=0
+//   (camera=auto : sans contrainte de taille)
+
+const params = new URLSearchParams(location.search);
+export const DEBUG = params.has('debug');
+
+export const REGLAGES = {
+  // Lissage et tolérances de MindAR (défauts de MindAR 1.2.5 : 0.001, 1000, 5, 5).
+  // Réglés au jalon 5 sur le Pixel 9a (écran du PC, tableau sur un tiers de la
+  // largeur, téléphone à la main) : filterBeta 1 est le meilleur compromis ;
+  // filterMinCF plus bas ou filterBeta 1000 font davantage bouger la vidéo.
+  //   filterMinCF     fréquence de coupure au repos (par ms) : plus bas = moins de tremblement, plus de retard
+  //   filterBeta      ouverture du filtre quand ça bouge vite : plus haut = moins de retard en mouvement
+  //   warmupTolerance images suivies avant d'afficher le tableau
+  //   missTolerance   images perdues avant de le masquer
+  mindar: {
+    filterMinCF: 0.001,
+    filterBeta: 1,
+    warmupTolerance: 5,
+    missTolerance: 5,
+  },
+  // Afficher l'image caméra que MindAR vient d'analyser plutôt que la plus
+  // récente : la vidéo du tableau reste calée sur la toile quand la main bouge.
+  synchroImage: true,
+  // Taille idéale demandée à la caméra ({ width, height }), null = sans contrainte
+  // comme MindAR (480×640 sur le Pixel 9a). 1280×720 : un peu plus stable, suivi
+  // ~50 i/s au lieu de ~55 sur le Pixel 9a.
+  camera: { width: 1280, height: 720 },
+  guidage: {
+    reculeApres: 6000, // ms de recherche sans tableau avant « Recule un peu »
+  },
+};
+
+if (DEBUG) {
+  for (const cle of Object.keys(REGLAGES.mindar)) {
+    if (params.has(cle)) REGLAGES.mindar[cle] = Number(params.get(cle));
+  }
+  const camera = params.get('camera')?.match(/^(\d+)x(\d+)$/);
+  if (camera) REGLAGES.camera = { width: Number(camera[1]), height: Number(camera[2]) };
+  if (params.get('camera') === 'auto') REGLAGES.camera = null;
+  if (params.has('synchro')) REGLAGES.synchroImage = params.get('synchro') !== '0';
+  if (params.has('reculeApres')) REGLAGES.guidage.reculeApres = Number(params.get('reculeApres'));
+}
