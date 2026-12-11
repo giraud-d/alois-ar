@@ -2,9 +2,12 @@
 // rendu, caméra, réglages actifs et tremblement. Le même résumé part dans la
 // console toutes les 2 s (lisible par npm run phone:inspect).
 //
-// Tremblement : écart-type, en px CSS, de la position à l'écran du centre et
-// d'un coin du tableau sur la dernière seconde. Téléphone tenu immobile, c'est
-// le chiffre à faire baisser (le coin capte aussi rotation et échelle).
+// Position à l'écran d'un coin du tableau (capte translation, rotation et
+// échelle), en px CSS, sur la dernière seconde de suivi :
+//   à-coups  écart à une moyenne glissante (~150 ms) : le bruit rapide, sans
+//            le mouvement lent de la main. C'est le chiffre du tremblement,
+//            mesurable téléphone à la main.
+//   écart    écart-type de la position : tremblement + mouvement de la main.
 
 import { Vector3 } from 'three';
 import { REGLAGES } from './config.js';
@@ -21,6 +24,29 @@ function variance(valeurs) {
 function dispersion(points) {
   if (points.length < 5) return null;
   return Math.sqrt(variance(points.map((p) => p.x)) + variance(points.map((p) => p.y)));
+}
+
+// Moyenne quadratique (px) de l'écart de chaque point à la moyenne des
+// DEMI_FENETRE points de part et d'autre : retire le mouvement lent de la main
+// et les saccades dues aux images caméra traitées deux fois (le suivi tourne
+// plus vite que la caméra), garde le bruit rapide.
+const DEMI_FENETRE = 4;
+function acoups(points) {
+  const n = points.length;
+  if (n < 2 * DEMI_FENETRE + 3) return null;
+  let somme = 0;
+  for (let i = DEMI_FENETRE; i < n - DEMI_FENETRE; i++) {
+    let mx = 0;
+    let my = 0;
+    for (let j = i - DEMI_FENETRE; j <= i + DEMI_FENETRE; j++) {
+      mx += points[j].x;
+      my += points[j].y;
+    }
+    mx /= 2 * DEMI_FENETRE + 1;
+    my /= 2 * DEMI_FENETRE + 1;
+    somme += (points[i].x - mx) ** 2 + (points[i].y - my) ** 2;
+  }
+  return Math.sqrt(somme / (n - 2 * DEMI_FENETRE));
 }
 
 export function demarrerDebug({ mindar, paintings }) {
@@ -47,8 +73,8 @@ export function demarrerDebug({ mindar, paintings }) {
   const compter = () => { images += 1; requestAnimationFrame(compter); };
   requestAnimationFrame(compter);
 
-  // Positions à l'écran du centre et d'un coin du tableau suivi.
-  let echantillons = []; // { t, centre, coin }
+  // Positions à l'écran d'un coin du tableau suivi, à chaque tour de suivi.
+  let echantillons = []; // { t, x, y }
   const v = new Vector3();
   const versEcran = (anchor, x, y) => {
     v.set(x, y, 0).applyMatrix4(anchor.group.matrix).project(mindar.camera);
@@ -59,7 +85,7 @@ export function demarrerDebug({ mindar, paintings }) {
     const demiHauteur = paintings[i].height / paintings[i].width / 2;
     anchor.onTargetUpdate = () => {
       if (!anchor.visible) return;
-      echantillons.push({ t: performance.now(), centre: versEcran(anchor, 0, 0), coin: versEcran(anchor, 0.5, demiHauteur) });
+      echantillons.push({ t: performance.now(), ...versEcran(anchor, 0.5, demiHauteur) });
     };
   });
 
@@ -84,15 +110,15 @@ export function demarrerDebug({ mindar, paintings }) {
     echantillons = echantillons.filter((e) => maintenant - e.t <= FENETRE);
     const { state, target } = document.body.dataset;
     const visible = target !== '' && target !== undefined;
-    const centre = visible ? dispersion(echantillons.map((e) => e.centre)) : null;
-    const coin = visible ? dispersion(echantillons.map((e) => e.coin)) : null;
+    const tremblement = visible ? acoups(echantillons) : null;
+    const ecart = visible ? dispersion(echantillons) : null;
     const tableau = visible ? `tableau ${target} (${paintings[target].slug})` : 'aucun tableau';
-    const resume = `${tableau} · suivi ${suivi} i/s · rendu ${rendu} i/s · tremblement ${px(centre)} (coin ${px(coin)})`;
+    const resume = `${tableau} · suivi ${suivi} i/s · rendu ${rendu} i/s · à-coups ${px(tremblement)} · écart ${px(ecart)}`;
 
     panneau.textContent = [
       `${tableau} · état ${state}`,
       `suivi ${suivi} i/s · rendu ${rendu} i/s`,
-      `tremblement ${px(centre)} · coin ${px(coin)}`,
+      `à-coups ${px(tremblement)} · écart ${px(ecart)}`,
       `caméra ${videoWidth}x${videoHeight}`,
       reglages,
     ].join('\n');

@@ -25,6 +25,17 @@ test('détecte le tableau et lit sa vidéo', async ({ page }) => {
   await expect.poll(async () => (await videosLues(page))[0].currentTime)
     .toBeGreaterThan(video.currentTime + 0.5);
 
+  // L'écran montre l'image analysée par MindAR (canvas après la vidéo caméra
+  // masquée), et elle n'est pas vide.
+  await expect(page.locator('#ar > video')).toHaveCSS('visibility', 'hidden');
+  const luminosite = await page.locator('#ar > video + canvas').evaluate((c) => {
+    const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    let somme = 0;
+    for (let i = 0; i < data.length; i += 4) somme += data[i] + data[i + 1] + data[i + 2];
+    return somme / (data.length / 4) / 3;
+  });
+  expect(luminosite).toBeGreaterThan(20);
+
   // Seule la vidéo du tableau filmé est chargée.
   expect(new Set(requetes.map((r) => r.slug))).toEqual(new Set(['un-printemps-sans-nom']));
 });
@@ -38,5 +49,5 @@ test('?debug affiche le tableau détecté et les FPS du suivi', async ({ page })
   const panneau = page.locator('#debug');
   await expect(panneau).toContainText('tableau 0 (un-printemps-sans-nom)');
   await expect(panneau).toContainText(/suivi [1-9]\d* i\/s/);
-  await expect(panneau).toContainText(/tremblement \d+\.\d px/);
+  await expect(panneau).toContainText(/à-coups \d+\.\d px/);
 });

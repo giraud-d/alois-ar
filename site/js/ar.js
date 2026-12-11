@@ -35,6 +35,43 @@ async function ouvrirCamera(mindar) {
   video.setAttribute('height', video.videoHeight);
 }
 
+// Affiche l'image que MindAR vient d'analyser au lieu de la vidéo caméra en
+// direct : sinon l'écran montre une image plus récente que celle qui a servi à
+// placer le tableau, et la vidéo glisse sur la toile au moindre mouvement de
+// la main. L'image est copiée quand le suivi la lit (inputLoader.loadInput)
+// et affichée à la fin du tour (processDone), quand sa position est publiée.
+function synchroniserImage(mindar) {
+  const { video, controller } = mindar;
+  const fabriquer = () => {
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth;
+    c.height = video.videoHeight;
+    return c;
+  };
+  const tampon = fabriquer();
+  const ecran = fabriquer();
+  const ctxTampon = tampon.getContext('2d');
+  const ctxEcran = ecran.getContext('2d');
+  const caler = () => {
+    for (const prop of ['position', 'top', 'left', 'width', 'height', 'zIndex']) ecran.style[prop] = video.style[prop];
+  };
+  caler();
+  window.addEventListener('resize', caler); // après celui de MindAR, qui recalcule la vidéo
+  video.after(ecran);
+  video.style.visibility = 'hidden';
+
+  const charger = controller.inputLoader.loadInput.bind(controller.inputLoader);
+  controller.inputLoader.loadInput = (input) => {
+    ctxTampon.drawImage(input, 0, 0);
+    return charger(input);
+  };
+  const onUpdate = controller.onUpdate;
+  controller.onUpdate = (data) => {
+    onUpdate(data);
+    if (data.type === 'processDone') ctxEcran.drawImage(tampon, 0, 0);
+  };
+}
+
 // Démarre la caméra et le suivi, renvoie l'instance MindARThree.
 // ui : l'automate de js/ui.js (chargement, scan, trouve, perdu, video).
 export async function demarrerAR({ conteneur, paintings, ui }) {
@@ -107,8 +144,9 @@ export async function demarrerAR({ conteneur, paintings, ui }) {
     mindar.video?.srcObject?.getTracks().forEach((piste) => piste.stop());
     throw err;
   }
+  if (REGLAGES.synchroImage) synchroniserImage(mindar);
   const { videoWidth, videoHeight } = mindar.video;
-  console.log(`[ar] suivi actif, caméra ${videoWidth}x${videoHeight}`);
+  console.log(`[ar] suivi actif, caméra ${videoWidth}x${videoHeight}, image synchronisée : ${REGLAGES.synchroImage}`);
   renderer.setAnimationLoop(() => renderer.render(scene, camera));
   ui.scan();
   return mindar;

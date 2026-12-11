@@ -66,7 +66,10 @@ function open(url = LOCAL_URL) {
   console.log(`✓ adb reverse tcp:${PORT} → PC:${PORT}`);
   warnIfLocked();
   // application_id : Chrome réutilise l'onglet ouvert par ce même id au lieu d'en créer un.
-  adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, '-p', CHROME,
+  // adb shell recolle les arguments pour le shell du téléphone : l'URL est
+  // protégée par des guillemets (sinon un « & » de ?debug&… coupe la commande).
+  const urlShell = `'${url.replaceAll("'", "'\\''")}'`;
+  adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', urlShell, '-p', CHROME,
     '--es', 'com.android.browser.application_id', 'alois-ar');
   console.log(`✓ ${url} ouvert dans Chrome sur le téléphone`);
 }
@@ -77,7 +80,9 @@ async function pickPage(browser, urlPrefix) {
   const wanted = urlPrefix
     ? (u) => u.startsWith(urlPrefix)
     : (u) => u.startsWith(LOCAL_URL) || u.includes('.workers.dev') || u.includes('.pages.dev');
-  const candidates = pages.filter((p) => wanted(p.url()));
+  // Les onglets localhost d'abord : un vieil onglet de preview peut se dire visible lui aussi.
+  const candidates = pages.filter((p) => wanted(p.url()))
+    .sort((a, b) => b.url().startsWith(LOCAL_URL) - a.url().startsWith(LOCAL_URL));
   // On ne lit jamais un onglet sans rapport avec le projet.
   if (candidates.length === 0) {
     fail(`Aucun onglet du projet (${urlPrefix ?? `${LOCAL_URL}, *.workers.dev ou *.pages.dev`}). Lance d'abord npm run phone.`);
