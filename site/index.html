@@ -59,6 +59,19 @@
       color: #000;
     }
     .ecran button:disabled { opacity: 0.5; }
+    #chargement progress {
+      width: min(16rem, 70%);
+      height: 0.35rem;
+      appearance: none;
+      border: 0;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.2);
+      accent-color: #fff;
+    }
+    #chargement progress::-webkit-progress-bar { background: rgba(255, 255, 255, 0.2); }
+    #chargement progress::-webkit-progress-value { background: #fff; transition: width 0.2s; }
+    #chargement progress[hidden] { display: none; }
     #guidage {
       position: fixed;
       left: 50%;
@@ -82,6 +95,10 @@
     <h1>Les tableaux d'Aloïs</h1>
     <p>Vise un tableau avec ton téléphone pour le voir s'animer.</p>
     <button id="commencer" type="button">Commencer</button>
+  </section>
+  <section id="chargement" class="ecran" hidden>
+    <p id="chargement-texte" role="status"></p>
+    <progress id="chargement-barre" max="1" aria-label="Chargement des tableaux"></progress>
   </section>
   <p id="guidage" role="status" hidden></p>
   <section id="camera-refusee" class="ecran" hidden>

@@ -6,8 +6,6 @@ import { MindARThree } from 'mindar-image-three';
 import { obtenir, pauserSauf } from './videos.js';
 import { REGLAGES } from './config.js';
 
-const TARGETS = 'assets/targets.mind';
-
 // Remplace MindARThree._startVideo (mind-ar 1.2.5, version figée par
 // l'importmap) : l'original rejette sans l'erreur de getUserMedia, ce qui
 // empêche de reconnaître une caméra refusée (NotAllowedError), et ne demande
@@ -73,24 +71,31 @@ function synchroniserImage(mindar) {
 }
 
 // Démarre la caméra et le suivi, renvoie l'instance MindARThree.
-// ui : l'automate de js/ui.js (chargement, scan, trouve, perdu, video).
-export async function demarrerAR({ conteneur, paintings, ui }) {
+// ui : l'automate de js/ui.js (camera, chargement, preparation, scan, trouve, perdu, video).
+// cibles : promesse de l'URL (blob) de targets.mind, téléchargé par main.js.
+export async function demarrerAR({ conteneur, paintings, ui, cibles }) {
   const mindar = new MindARThree({
     container: conteneur,
-    imageTargetSrc: TARGETS,
+    imageTargetSrc: null, // fixé quand cibles est résolu
     maxTrack: 1,
     ...REGLAGES.mindar,
     uiLoading: 'no',
     uiScanning: 'no',
     uiError: 'no',
   });
+  // La caméra s'ouvre sans attendre la fin du téléchargement de targets.mind.
   mindar._startVideo = async () => {
+    ui.camera();
     await ouvrirCamera(mindar);
+    console.log(`[ar] caméra ouverte en ${(performance.now() / 1000).toFixed(1)} s`);
     ui.chargement();
+    mindar.imageTargetSrc = await cibles;
+    ui.preparation();
   };
   const { renderer, scene, camera } = mindar;
 
   let cible = null; // index du tableau suivi
+  let detecteA = 0; // performance.now() de la dernière détection
 
   // Vidéo du tableau i, créée (avec son plan) au premier targetFound.
   const prepares = new Set();
@@ -108,7 +113,7 @@ export async function demarrerAR({ conteneur, paintings, ui }) {
     // Seule la vidéo de la cible courante pilote data-video : la pause tardive
     // de l'ancien tableau n'écrase pas l'état du nouveau.
     video.addEventListener('playing', () => {
-      console.log(`[ar] lecture ${painting.slug}`);
+      console.log(`[ar] lecture ${painting.slug} (${Math.round(performance.now() - detecteA)} ms après la détection)`);
       if (cible === i) ui.video('playing');
     });
     video.addEventListener('pause', () => {
@@ -122,6 +127,7 @@ export async function demarrerAR({ conteneur, paintings, ui }) {
     const anchor = mindar.addAnchor(i);
     anchor.onTargetFound = () => {
       console.log(`[ar] trouvé ${i} (${painting.slug})`);
+      detecteA = performance.now();
       const video = preparer(i, anchor);
       pauserSauf(painting.slug);
       cible = i;
