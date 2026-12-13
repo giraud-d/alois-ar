@@ -71,6 +71,35 @@ function synchroniserImage(mindar) {
   };
 }
 
+// Remplace la focale supposée par MindAR (champ vertical de 45°) par celle de
+// REGLAGES.champCamera, sur le grand côté de l'image. MindARThree._startAR crée
+// le Controller, appelle resize() (qui règle la caméra three.js d'après
+// controller.projectionMatrix), puis addImageTargets, qui transmet
+// projectionTransform au tracker et au worker de détection : on corrige donc la
+// focale au premier resize(), avant tout le reste. projectionTransform est
+// modifié en place, la matrice three.js recalculée par MindAR.
+function corrigerFocale(mindar) {
+  const resize = mindar.resize.bind(mindar);
+  let fait = false;
+  mindar.resize = () => {
+    const { controller } = mindar;
+    if (!fait && controller) {
+      fait = true;
+      const { inputWidth: l, inputHeight: h, projectionTransform: k, projectionMatrix: p } = controller;
+      const f = Math.max(l, h) / 2 / Math.tan((REGLAGES.champCamera * Math.PI) / 360);
+      k[0][0] = f;
+      k[1][1] = f;
+      const near = p[14] / (p[10] - 1);
+      const far = p[14] / (p[10] + 1);
+      controller.projectionMatrix = controller._glProjectionMatrix({
+        projectionTransform: k, width: l, height: h, near, far,
+      });
+      console.log(`[ar] focale ${f.toFixed(0)} px (champ ${REGLAGES.champCamera}° sur ${Math.max(l, h)} px)`);
+    }
+    resize();
+  };
+}
+
 // Numéro et instant (ms) de l'image caméra que lit le tour de suivi en cours,
 // dans controller.imageLue : le suivi tourne plus vite que la caméra et
 // retraite parfois la même image. Sans requestVideoFrameCallback, chaque tour
@@ -117,6 +146,7 @@ export async function demarrerAR({ conteneur, paintings, ui, cibles }) {
     mindar.imageTargetSrc = await cibles;
     ui.preparation();
   };
+  if (REGLAGES.champCamera) corrigerFocale(mindar);
   const { renderer, scene, camera } = mindar;
 
   let cible = null; // index du tableau suivi

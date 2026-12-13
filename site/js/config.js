@@ -4,6 +4,7 @@
 //   ?debug&filterMinCF=0.0001&filterBeta=10&missTolerance=10&camera=640x480&synchro=0
 //   (camera=auto : sans contrainte de taille)
 //   ?debug&filtre=mindar (filtre de MindAR) ou &minCF=…&betaRotation=…&betaPosition=…
+//   ?debug&champ=45 (champ de vision de la caméra, en degrés sur le grand côté)
 //   ?debug&taille=0.8 : vidéo réduite à 80 %, centrée sur la toile ; l'anneau de
 //   vraie toile visible autour sert de repère pour juger le calage (mesure seulement)
 
@@ -31,6 +32,14 @@ export const REGLAGES = {
   //   betaRotation  ouverture du filtre quand le tableau tourne
   //   betaPosition  ouverture du filtre quand le tableau se déplace (px de la cible / ms)
   filtre: { minCF: 0.003, betaRotation: 1, betaPosition: 0.01 },
+  // Champ de vision de la caméra sur le grand côté de l'image, en degrés.
+  // MindAR suppose 45° (sur la hauteur), ce qui donne une focale presque deux
+  // fois trop longue pour une caméra de téléphone : la perspective calculée est
+  // fausse et la vidéo ne tombe que sur deux coins de la toile sur quatre. Pixel
+  // 9a : 73° d’après Android (focale 2694 px sur 4000), 71° mesuré sur la
+  // vraie toile (recadrage de stabilisation). La plupart des caméras principales
+  // de téléphone font 24 à 26 mm équivalent, soit 69 à 74°.
+  champCamera: 71,
   // Afficher l'image caméra que MindAR vient d'analyser plutôt que la plus
   // récente : la vidéo du tableau reste calée sur la toile quand la main bouge.
   synchroImage: true,
@@ -59,6 +68,7 @@ if (DEBUG) {
   for (const cle of ['minCF', 'betaRotation', 'betaPosition']) {
     if (REGLAGES.filtre && params.has(cle)) REGLAGES.filtre[cle] = Number(params.get(cle));
   }
+  if (params.has('champ')) REGLAGES.champCamera = Number(params.get('champ'));
   if (params.has('cibles')) REGLAGES.cibles = `assets/${params.get('cibles').replace(/[^\w.-]/g, '')}`;
   if (params.has('taille')) REGLAGES.taille = Number(params.get('taille'));
   if (params.has('reculeApres')) REGLAGES.guidage.reculeApres = Number(params.get('reculeApres'));
