@@ -9,7 +9,7 @@
 //            mesurable téléphone à la main.
 //   écart    écart-type de la position : tremblement + mouvement de la main.
 
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { REGLAGES } from './config.js';
 
 const FENETRE = 1000; // ms
@@ -47,6 +47,55 @@ function acoups(points) {
     somme += (points[i].x - mx) ** 2 + (points[i].y - my) ** 2;
   }
   return Math.sqrt(somme / (n - 2 * DEMI_FENETRE));
+}
+
+// Journal de pose (window.__journal), lu par npm run phone:record pour
+// l'analyse hors ligne. Une entrée par passage dans le filtre de MindAR (un
+// tour de suivi où le tableau est affiché) :
+//   t      performance.now() ; img numéro de l'image caméra analysée
+//          (controller.imageLue, deux tours sur la même image = même img)
+//   brut   matrice de pose avant le filtre (16 nombres, repère MindAR)
+//   coinsBrut / coinsFiltre  4 coins de la toile à l'écran (px CSS : haut
+//          gauche, haut droit, bas droit, bas gauche), sans et avec le filtre
+const JOURNAL_MAX = 6000; // ~2 min de suivi
+function journaliser({ mindar, paintings }) {
+  const { controller, video } = mindar;
+  const journal = []; // imageLue : cf. suivreImagesCamera dans ar.js
+  window.__journal = journal;
+
+  const m = new Matrix4();
+  const coins = (pose, i) => {
+    m.fromArray(pose).multiply(mindar.postMatrixs[i]);
+    const h = paintings[i].height / paintings[i].width / 2;
+    const { clientWidth: l, clientHeight: H } = mindar.renderer.domElement;
+    return [[-0.5, h], [0.5, h], [0.5, -h], [-0.5, -h]].flatMap(([x, y]) => {
+      v.set(x, y, 0).applyMatrix4(m).project(mindar.camera);
+      return [+(((v.x + 1) / 2) * l).toFixed(2), +(((1 - v.y) / 2) * H).toFixed(2)];
+    });
+  };
+  const v = new Vector3();
+  const rond = (a) => a.map((x) => +x.toPrecision(7));
+
+  controller.trackingStates.forEach((etat, i) => {
+    const filtrer = etat.filter.filter.bind(etat.filter);
+    etat.filter.filter = (t, brut) => {
+      const filtre = filtrer(t, brut);
+      journal.push({
+        t: +performance.now().toFixed(1), img: controller.imageLue.n, mt: +(controller.imageLue.t / 1000).toFixed(4), i,
+        brut: rond(brut), coinsBrut: coins(brut, i), coinsFiltre: coins(filtre, i),
+      });
+      if (journal.length > JOURNAL_MAX) journal.splice(0, journal.length - JOURNAL_MAX);
+      return filtre;
+    };
+  });
+  window.__journalMeta = {
+    projection: rond(mindar.camera.projectionMatrix.elements),
+    postMatrixs: mindar.postMatrixs.map((p) => rond(p.elements)),
+    ecran: { l: mindar.renderer.domElement.clientWidth, h: mindar.renderer.domElement.clientHeight, dpr: devicePixelRatio },
+    camera: { l: video.videoWidth, h: video.videoHeight },
+    rvfc: !!video.requestVideoFrameCallback,
+    reglages: REGLAGES,
+  };
 }
 
 export function demarrerDebug({ mindar, paintings }) {
@@ -89,9 +138,15 @@ export function demarrerDebug({ mindar, paintings }) {
     };
   });
 
+  journaliser({ mindar, paintings });
+
   const { videoWidth, videoHeight } = mindar.video;
   const { filterMinCF, filterBeta, warmupTolerance, missTolerance } = REGLAGES.mindar;
-  const reglages = `filterMinCF ${filterMinCF} · filterBeta ${filterBeta} · warmup ${warmupTolerance} · miss ${missTolerance}`;
+  const { filtre } = REGLAGES;
+  const reglages = (filtre
+    ? `filtre minCF ${filtre.minCF} · βrot ${filtre.betaRotation} · βpos ${filtre.betaPosition}`
+    : `filtre MindAR · filterMinCF ${filterMinCF} · filterBeta ${filterBeta}`)
+    + ` · warmup ${warmupTolerance} · miss ${missTolerance}`;
   const px = (d) => (d === null ? '–' : `${d.toFixed(1)} px`);
 
   let depuis = performance.now();

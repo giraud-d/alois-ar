@@ -5,9 +5,13 @@
 //                                              (défaut : http://localhost:8080)
 //   node scripts/phone.mjs inspect [--wait=10] [--url=<préfixe>]
 //                                              console de l'onglet + reports/phone.png
+//   node scripts/phone.mjs record [--duree=10] [--nom=clip] [--url=<préfixe>]
+//                                              enregistre l'écran (screenrecord) et le journal
+//                                              de pose de la page (?debug) pendant ce temps :
+//                                              reports/record/<nom>.mp4 et <nom>.json
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -134,6 +138,37 @@ async function inspect({ wait, url }) {
   await browser.close();
 }
 
+async function record({ duree, nom, url }) {
+  checkDevice();
+  warnIfLocked();
+  bringChromeToFront();
+  adb('forward', `tcp:${CDP_PORT}`, 'localabstract:chrome_devtools_remote');
+  const browser = await chromium.connectOverCDP(`http://localhost:${CDP_PORT}`)
+    .catch((err) => fail(`Connexion CDP impossible : ${err.message}`));
+  const page = await pickPage(browser, url);
+  console.log(`Onglet : ${page.url()}`);
+  if (!(await page.evaluate(() => Array.isArray(window.__journal)))) {
+    console.log('⚠ Pas de journal de pose (page sans ?debug ou MindAR pas démarré) : écran seul.');
+  }
+  const dossier = join(ROOT, 'reports', 'record');
+  mkdirSync(dossier, { recursive: true });
+  const distant = `/sdcard/${nom}.mp4`;
+  const debut = await page.evaluate(() => performance.now());
+  console.log(`Enregistrement ${duree} s…`);
+  adb('shell', 'screenrecord', '--bit-rate', '24000000', '--time-limit', String(duree), distant);
+  const fin = await page.evaluate(() => performance.now());
+  adb('pull', distant, join(dossier, `${nom}.mp4`));
+  adb('shell', 'rm', distant);
+  const { journal, meta } = await page.evaluate(([a, b]) => ({
+    journal: (window.__journal ?? []).filter((e) => e.t >= a && e.t <= b),
+    meta: window.__journalMeta ?? null,
+  }), [debut, fin]);
+  writeFileSync(join(dossier, `${nom}.json`), JSON.stringify({ url: page.url(), debut, fin, meta, journal }));
+  const images = new Set(journal.map((e) => e.img)).size;
+  console.log(`✓ ${join(dossier, nom)}.mp4 + .json (${journal.length} poses, ${images} images caméra)`);
+  await browser.close();
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const opts = Object.fromEntries(
   rest.filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')),
@@ -144,6 +179,8 @@ if (cmd === 'open') {
   open(positional[0]);
 } else if (cmd === 'inspect') {
   await inspect({ wait: Number(opts.wait ?? 10), url: opts.url });
+} else if (cmd === 'record') {
+  await record({ duree: Number(opts.duree ?? 10), nom: opts.nom ?? 'clip', url: opts.url });
 } else {
-  fail('Usage : phone.mjs open [url] | inspect [--wait=10] [--url=<préfixe>]');
+  fail('Usage : phone.mjs open [url] | inspect [--wait=10] [--url=<préfixe>] | record [--duree=10] [--nom=clip]');
 }
