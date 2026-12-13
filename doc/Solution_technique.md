@@ -56,19 +56,20 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 │   ├── _headers                  # en-têtes Cloudflare (cache des vidéos)
 │   ├── js/
 │   │   ├── main.js               # démarrage : import de ar.js et téléchargement de targets.mind dès l'ouverture, bouton « Commencer »
-│   │   ├── config.js             # réglages (lissage MindAR, caméra, guidage), surchargeables avec ?debug
-│   │   ├── ar.js                 # MindAR + three.js, un anchor par tableau, caméra, image synchronisée
+│   │   ├── config.js             # réglages (filtre, focale, caméra, guidage), surchargeables avec ?debug
+│   │   ├── ar.js                 # MindAR + three.js, un anchor par tableau, caméra, focale, image synchronisée
+│   │   ├── filtre.js             # filtre de pose (rotation et position séparées, une pose par image caméra)
 │   │   ├── videos.js             # chargement à la demande + cache
 │   │   ├── ui.js                 # automate de guidage, écrans d'erreur
 │   │   └── debug.js              # overlay ?debug (chargé à la demande)
 │   └── assets/
 │       ├── targets.mind          # cible MindAR (tous les tableaux)
-│       ├── paintings.json        # liste des tableaux, ordre = index dans targets.mind
+│       ├── paintings.json        # liste des tableaux (proportions réelles, extension), ordre = index dans targets.mind
 │       └── paintings/<slug>/
 │           ├── ref.jpg           # photo de référence recadrée
 │           └── loop.mp4          # vidéo encodée
 ├── scripts/
-│   ├── phone.mjs                 # ouvrir la page sur le téléphone, lire console + capture (jalon 0)
+│   ├── phone.mjs                 # ouvrir la page sur le téléphone, lire console + capture (jalon 0), enregistrer écran + journal de pose (jalon 8)
 │   ├── build-targets.mjs         # paintings → targets.mind (jalon 1, étendu au jalon 6)
 │   ├── make-fixtures.mjs         # ref.jpg → .y4m de la fausse caméra (jalon 2)
 │   ├── check-targets.mjs         # analyse de reconnaissance des photos (jalon 3)
@@ -92,12 +93,15 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 
 ```json
 [
-  { "slug": "un-printemps-sans-nom", "title": "Un printemps sans nom", "width": 1, "height": 1.1297 },
+  { "slug": "un-printemps-sans-nom", "title": "Un printemps sans nom", "width": 1, "height": 1.1868,
+    "extension": { "haut": 0.028, "bas": 0.017, "gauche": 0.01, "droite": 0.01 } },
   { "slug": "celeste", "title": "Céleste", "width": 1, "height": 1.0075 }
 ]
 ```
 
-`width` / `height` : proportions de la photo de référence (le plan three.js prend ces proportions, la vidéo a exactement le même ratio).
+`width` / `height` : proportions de la photo de référence (le plan three.js prend ces proportions, la vidéo a exactement le même ratio). Ces proportions doivent être **celles de la vraie toile** (jalon 8) : une photo tassée de quelques % oblige MindAR à incliner le plan pour la caler, et la vidéo ne tombe plus que sur deux coins sur quatre (« losange »). « Un printemps sans nom » (65 × 54 cm) : photo et vidéo d'Aloïs à 1,13, étirées à 1,187 (910×1080, rapport mesuré par la caméra devant la toile).
+
+`extension` (facultatif) : ce qu'il faut ajouter à la cible de chaque côté pour couvrir toute la toile, quand la photo et la vidéo n'en montrent pas les bords (fractions de la hauteur pour `haut` / `bas`, de la largeur pour `gauche` / `droite`). Le plan est agrandi d'autant et la vidéo étirée dessus. Réglé à l'œil devant la toile avec `?debug&haut=…&bas=…&gauche=…&droite=…`. La tranche de la toile, visible de biais, reste découverte : c'est normal.
 
 ## Fonctionnement de la page
 
@@ -109,9 +113,11 @@ Seul le dossier `site/` est publié par Cloudflare (`assets.directory` de `wrang
 5. Guidage (`js/ui.js`, état dans `body[data-state]`) : `accueil → demarrage → scan` (« Pointe un tableau ») `→ recule` (« Recule un peu pour voir tout le tableau », après `reculeApres` = 6 s sans détection) ; `trouve` masque le message ; tableau perdu → retour à `scan`.
 6. Caméra refusée (`NotAllowedError`) : écran `camera-refusee` qui explique comment l'autoriser dans Chrome Android (icône à gauche de l'adresse → Autorisations → Caméra), bouton « Réessayer » (recharge). Autres erreurs (`NotReadableError` caméra occupée, `NotFoundError`, réseau) : écran `erreur` avec un message dédié.
 7. **Image synchronisée** : la vidéo caméra est masquée, et un canvas affiche l'image que MindAR vient d'analyser. Elle est copiée quand le suivi la lit (`controller.inputLoader.loadInput`), puis affichée à la fin du tour (`processDone`), quand sa position est publiée. Sans cela, l'écran montre une image plus récente que celle qui a servi au calage, et la vidéo du tableau glisse sur la toile au moindre mouvement de main.
-8. `?debug` dans l'URL : overlay avec le tableau détecté, les FPS du suivi (tours de MindAR) et du rendu, la caméra, les réglages, les à-coups (écart de la position d'un coin à sa moyenne glissante sur ~150 ms) et l'écart-type. Le même résumé part en `console.log('[debug] …')` toutes les 2 s. Chaque réglage peut être surchargé par l'URL, pour comparer sur le téléphone sans redéployer : `?debug&filterBeta=1000&filterMinCF=0.0003&camera=640x480` (ou `camera=auto`)`&synchro=0`.
+8. **Focale** : MindAR suppose un champ vertical de 45°, presque deux fois trop étroit pour une caméra de téléphone (Pixel 9a : 71° sur le grand côté, mesuré devant la toile ; 73° d'après Android). `ar.js` remplace la focale au premier `resize()` de MindAR, avant que le tracker et le worker de détection ne la reçoivent (`REGLAGES.champCamera`, 71°). Avec la focale de MindAR, la perspective calculée est fausse et la vidéo ne colle pas aux quatre coins.
+9. **Filtre de pose** (`js/filtre.js`, à la place du One Euro de MindAR) : un One Euro pour la rotation et un pour la position, chacun avec son `beta`, et une seule pose par image caméra (numéro d'image par `requestVideoFrameCallback`, `controller.imageLue`) ; quand le suivi retraite la même image, le pas est refait avec la mesure la plus récente. Le filtre de MindAR lissait les 16 nombres de la matrice avec le même `beta` (position quasi brute, rotation en retard) et avançait sur une image figée.
+10. `?debug` dans l'URL : overlay avec le tableau détecté, les FPS du suivi (tours de MindAR) et du rendu, la caméra, les réglages, les à-coups (écart de la position d'un coin à sa moyenne glissante sur ~150 ms) et l'écart-type. Le même résumé part en `console.log('[debug] …')` toutes les 2 s. Journal de pose dans `window.__journal` (pose brute, coins à l'écran avant et après filtre, numéro de l'image caméra), lu par `npm run phone:record`. Chaque réglage peut être surchargé par l'URL, pour comparer sur le téléphone sans redéployer : `?debug&minCF=0.003&betaRotation=1&betaPosition=0.01` (ou `filtre=mindar&filterBeta=1000&filterMinCF=0.0003`)`&champ=45&camera=640x480` (ou `camera=auto`)`&synchro=0&haut=0.03&taille=0.8&cibles=<fichier.mind>`. `taille=0.8` réduit la vidéo à 80 % : la vraie toile visible autour sert de repère de calage.
 
-**Réglages (`js/config.js`, objet `REGLAGES`)** : `maxTrack: 1` ; lissage `filterMinCF` 0,001 et `filterBeta` 1 (défaut MindAR : 1000) ; `warmupTolerance` et `missTolerance` à 5 (défauts) ; caméra 1280×720 (suivi ~50 i/s sur le Pixel 9a, contre ~55 en 480×640) ; image synchronisée. Ces valeurs sont issues de la comparaison du jalon 5 (Suivi de `Workflow_jalons.md`). Un tremblement résiduel au repos reste à juger sur la vraie toile au jalon 8.
+**Réglages (`js/config.js`, objet `REGLAGES`)** : `maxTrack: 1` ; filtre de pose `minCF` 0,003, `betaRotation` 1, `betaPosition` 0,01 (jalon 8, réglé hors ligne sur des journaux de pose enregistrés devant la vraie toile, puis jugé à l'œil) ; `warmupTolerance` et `missTolerance` à 5 (défauts) ; champ de la caméra 71° ; caméra 1280×720 (suivi ~47 i/s sur le Pixel 9a) ; image synchronisée. Comparaisons dans le Suivi de `Workflow_jalons.md` (jalons 5 et 8).
 
 ## Encodage des vidéos
 
@@ -153,7 +159,9 @@ ffmpeg -i loop.mp4 -vf "select='not(mod(n\,3))',setpts=N/TB,format=gbrp,tmedian=
 
 Générée par Claude dès le jalon 1 avec `scripts/build-targets.mjs` : le `Compiler` de MindAR exécuté dans Chromium piloté par Playwright compile les `ref.jpg` dans l'ordre de `paintings.json` (`npm run build-targets`) et affiche les points de détection et de suivi. Il compile déjà tous les tableaux listés ; le jalon 6 l'appelle depuis `add-painting`.
 
-**Analyse de reconnaissance** (`npm run check-targets`, jalon 3) : compile chaque photo de `inbox/*/` ramenée à 1080 px de grand côté, mesure la couverture des points de détection (grille 10×10 du détecteur) et le nombre et la couverture (grille 4×4) des points de suivi à 128 px, donne un verdict OK / limite / échec et dessine les points dans `reports/check-targets/`. Seuils et justification dans le Suivi de `Workflow_jalons.md`.
+**Suivi à 256 px** (jalon 8) : le Compiler produit deux images de suivi (256 et 128 px de petit côté), et le tracker de MindAR 1.2.5 ne lit que la seconde (`TRACKING_KEYFRAME = 1`). `scripts/lib/mindar-compiler.mjs` les inverse avant l'export : le suivi travaille sur 256 px. Il ne cherche qu'au pixel près, et un pixel de l'image de 128 px valait ~5 px d'écran : le bruit de la pose au repos est divisé par 4 (même taille de fichier, suivi ~47 i/s au lieu de ~50).
+
+**Analyse de reconnaissance** (`npm run check-targets`, jalon 3) : compile chaque photo de `inbox/*/` ramenée à 1080 px de grand côté, mesure la couverture des points de détection (grille 10×10 du détecteur) et le nombre et la couverture (grille 4×4) des points de l'image de suivi utilisée (256 px depuis le jalon 8), donne un verdict OK / limite / échec et dessine les points dans `reports/check-targets/`. Seuils et justification dans le Suivi de `Workflow_jalons.md`.
 
 Secours manuel : l'[outil en ligne de MindAR](https://hiukim.github.io/mind-ar-js-doc/tools/compile).
 

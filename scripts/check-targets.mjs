@@ -13,10 +13,11 @@
 //   (500 au total), le nombre plafonne donc vite ; c'est la couverture (cases non
 //   vides) qui révèle aplats et reflets. La reconnaissance exige 6 correspondances
 //   après RANSAC dans la partie visible du tableau.
-// - Suivi : seule l'image de 128 px (petit côté) sert pendant le suivi, et il faut
-//   au moins 4 points retrouvés à chaque image. 12 = 3 fois ce minimum.
-// - Les seuils OK sont calés sur « Un printemps sans nom » (32 points de suivi),
-//   validé sur le téléphone au jalon 1. À réviser avec le terrain (jalon 8).
+// - Suivi : seule une image (256 px de petit côté depuis le jalon 8, 128 px avant,
+//   cf. lib/mindar-compiler.mjs) sert pendant le suivi, et il faut au moins 4
+//   points retrouvés à chaque image. 12 = 3 fois ce minimum.
+// - Les seuils OK ont été calés sur « Un printemps sans nom » (32 points de suivi
+//   à 128 px, 51 à 256 px), validé sur le téléphone au jalon 1.
 
 import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
@@ -176,7 +177,7 @@ try {
         if (!full) g.strokeRect((i % TRK_GRID) * tw + 4, Math.floor(i / TRK_GRID) * th + 4, tw - 8, th - 8);
       });
 
-      // Points de suivi (image 128 px) : cercles cyan.
+      // Points de suivi (image utilisée par le tracker) : cercles cyan.
       const trk = points.tracking;
       g.lineWidth = 3;
       for (const p of trk.points) {

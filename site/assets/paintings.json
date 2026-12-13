@@ -1,5 +1,5 @@
 [
-  { "slug": "un-printemps-sans-nom", "title": "Un printemps sans nom", "width": 1, "height": 1.1297 },
+  { "slug": "un-printemps-sans-nom", "title": "Un printemps sans nom", "width": 1, "height": 1.1868, "extension": { "haut": 0.028, "bas": 0.017, "gauche": 0.01, "droite": 0.01 } },
   { "slug": "celeste", "title": "Céleste", "width": 1, "height": 1.0075 },
   { "slug": "celeste-ii", "title": "Céleste II", "width": 1, "height": 1.0093 },
   { "slug": "descendant", "title": "Descendant", "width": 1, "height": 1.5882 }

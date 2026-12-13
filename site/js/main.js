@@ -5,9 +5,9 @@
 // décrits dans ui.js.
 
 import { creerUI } from './ui.js';
-import { DEBUG } from './config.js';
+import { DEBUG, REGLAGES } from './config.js';
 
-const TARGETS = 'assets/targets.mind';
+const TARGETS = REGLAGES.cibles;
 // Temps en console depuis l'ouverture de la page (même origine que dans ar.js).
 const secondes = () => (performance.now() / 1000).toFixed(1);
 

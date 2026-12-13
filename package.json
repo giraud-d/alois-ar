@@ -7,6 +7,7 @@
     "serve": "serve site -l 8080",
     "phone": "node scripts/phone.mjs open",
     "phone:inspect": "node scripts/phone.mjs inspect",
+    "phone:record": "node scripts/phone.mjs record",
     "build-targets": "node scripts/build-targets.mjs",
     "test": "playwright test",
     "fixtures": "node scripts/make-fixtures.mjs",

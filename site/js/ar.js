@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { MindARThree } from 'mindar-image-three';
 import { obtenir, pauserSauf } from './videos.js';
 import { REGLAGES } from './config.js';
+import { FiltrePose } from './filtre.js';
 
 // Remplace MindARThree._startVideo (mind-ar 1.2.5, version figée par
 // l'importmap) : l'original rejette sans l'erreur de getUserMedia, ce qui
@@ -70,6 +71,59 @@ function synchroniserImage(mindar) {
   };
 }
 
+// Remplace la focale supposée par MindAR (champ vertical de 45°) par celle de
+// REGLAGES.champCamera, sur le grand côté de l'image. MindARThree._startAR crée
+// le Controller, appelle resize() (qui règle la caméra three.js d'après
+// controller.projectionMatrix), puis addImageTargets, qui transmet
+// projectionTransform au tracker et au worker de détection : on corrige donc la
+// focale au premier resize(), avant tout le reste. projectionTransform est
+// modifié en place, la matrice three.js recalculée par MindAR.
+function corrigerFocale(mindar) {
+  const resize = mindar.resize.bind(mindar);
+  let fait = false;
+  mindar.resize = () => {
+    const { controller } = mindar;
+    if (!fait && controller) {
+      fait = true;
+      const { inputWidth: l, inputHeight: h, projectionTransform: k, projectionMatrix: p } = controller;
+      const f = Math.max(l, h) / 2 / Math.tan((REGLAGES.champCamera * Math.PI) / 360);
+      k[0][0] = f;
+      k[1][1] = f;
+      const near = p[14] / (p[10] - 1);
+      const far = p[14] / (p[10] + 1);
+      controller.projectionMatrix = controller._glProjectionMatrix({
+        projectionTransform: k, width: l, height: h, near, far,
+      });
+      console.log(`[ar] focale ${f.toFixed(0)} px (champ ${REGLAGES.champCamera}° sur ${Math.max(l, h)} px)`);
+    }
+    resize();
+  };
+}
+
+// Numéro et instant (ms) de l'image caméra que lit le tour de suivi en cours,
+// dans controller.imageLue : le suivi tourne plus vite que la caméra et
+// retraite parfois la même image. Sans requestVideoFrameCallback, chaque tour
+// compte comme une image nouvelle.
+function suivreImagesCamera(mindar) {
+  const { video, controller } = mindar;
+  let presentee = { n: 0, t: 0 };
+  if (video.requestVideoFrameCallback) {
+    const suivante = (_, meta) => {
+      presentee = { n: meta.presentedFrames, t: meta.mediaTime * 1000 };
+      video.requestVideoFrameCallback(suivante);
+    };
+    video.requestVideoFrameCallback(suivante);
+  }
+  let tours = 0;
+  controller.imageLue = { n: 0, t: 0 };
+  const charger = controller.inputLoader.loadInput.bind(controller.inputLoader);
+  controller.inputLoader.loadInput = (input) => {
+    tours += 1;
+    controller.imageLue = video.requestVideoFrameCallback ? presentee : { n: tours, t: performance.now() };
+    return charger(input);
+  };
+}
+
 // Démarre la caméra et le suivi, renvoie l'instance MindARThree.
 // ui : l'automate de js/ui.js (camera, chargement, preparation, scan, trouve, perdu, video).
 // cibles : promesse de l'URL (blob) de targets.mind, téléchargé par main.js.
@@ -92,6 +146,7 @@ export async function demarrerAR({ conteneur, paintings, ui, cibles }) {
     mindar.imageTargetSrc = await cibles;
     ui.preparation();
   };
+  if (REGLAGES.champCamera) corrigerFocale(mindar);
   const { renderer, scene, camera } = mindar;
 
   let cible = null; // index du tableau suivi
@@ -106,10 +161,18 @@ export async function demarrerAR({ conteneur, paintings, ui, cibles }) {
     prepares.add(i);
 
     // Unité de l'anchor MindAR = largeur de la cible, déjà centrée sur elle.
-    anchor.group.add(new THREE.Mesh(
-      new THREE.PlaneGeometry(1, painting.height / painting.width),
+    // extension : ce qu'il faut ajouter à la cible de chaque côté pour couvrir
+    // la toile, quand la vidéo n'en montre pas les bords (elle est étirée
+    // d'autant). haut et bas en fraction de la hauteur, gauche et droite de la largeur.
+    const hauteur = painting.height / painting.width;
+    const { haut = 0, bas = 0, gauche = 0, droite = 0 } = REGLAGES.extension ?? painting.extension ?? {};
+    const plan = new THREE.Mesh(
+      new THREE.PlaneGeometry(1 + gauche + droite, hauteur * (1 + haut + bas)),
       new THREE.MeshBasicMaterial({ map: texture }),
-    ));
+    );
+    plan.position.set((droite - gauche) / 2, (hauteur * (haut - bas)) / 2, 0);
+    plan.scale.setScalar(REGLAGES.taille);
+    anchor.group.add(plan);
     // Seule la vidéo de la cible courante pilote data-video : la pause tardive
     // de l'ancien tableau n'écrase pas l'état du nouveau.
     video.addEventListener('playing', () => {
@@ -143,12 +206,19 @@ export async function demarrerAR({ conteneur, paintings, ui, cibles }) {
     };
   });
 
-  console.log(`[ar] démarrage MindAR (${paintings.length} tableaux)`, JSON.stringify(REGLAGES.mindar));
+  console.log(`[ar] démarrage MindAR (${paintings.length} tableaux)`, JSON.stringify(REGLAGES.mindar), 'filtre', JSON.stringify(REGLAGES.filtre ?? 'mindar'));
   try {
     await mindar.start();
   } catch (err) {
     mindar.video?.srcObject?.getTracks().forEach((piste) => piste.stop());
     throw err;
+  }
+  suivreImagesCamera(mindar);
+  if (REGLAGES.filtre) {
+    const { controller } = mindar;
+    for (const etat of controller.trackingStates) {
+      etat.filter = new FiltrePose(REGLAGES.filtre, () => controller.imageLue);
+    }
   }
   if (REGLAGES.synchroImage) synchroniserImage(mindar);
   const { videoWidth, videoHeight } = mindar.video;

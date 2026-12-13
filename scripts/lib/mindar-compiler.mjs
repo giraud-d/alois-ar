@@ -44,7 +44,7 @@ export async function openMindarPage() {
      *   Les images compilées restent dans `window.__compiled` pour d'autres page.evaluate.
      * - withPoints : renvoie aussi les points de détection (échelle 1) et de suivi.
      * Renvoie { mind: Buffer, targets: [{ width, height, detection, detectionTotal,
-     * tracking: [n256, n128], points? }] }.
+     * tracking: [n128, n256 (seule utilisée)], points? }] }.
      */
     async compile(images, { maxSide = null, withPoints = false } = {}) {
       const { base64, targets } = await page.evaluate(async ({ images, url, maxSide, withPoints }) => {
@@ -70,6 +70,11 @@ export async function openMindarPage() {
 
         const compiler = new Compiler();
         const data = await compiler.compileImageTargets(compiled, () => {});
+        // Le tracker de MindAR 1.2.5 ne lit que trackingData[1] (TRACKING_KEYFRAME,
+        // image de 128 px). On y place l'image de 256 px : un pixel de 128 px vaut
+        // ~5 px d'écran sur le téléphone, et le suivi ne cherche qu'au pixel près
+        // (tremblement de ~2 px CSS mesuré au jalon 8 ; ÷4 avec 256 px).
+        for (const d of data) d.trackingData = [d.trackingData[1], d.trackingData[0]];
         const bytes = compiler.exportData();
         let binary = '';
         for (let i = 0; i < bytes.length; i += 0x8000) {
@@ -87,7 +92,7 @@ export async function openMindarPage() {
               height: d.targetImage.height,
               detection: k.maximaPoints.length + k.minimaPoints.length,
               detectionTotal: d.matchingData.reduce((n, m) => n + m.maximaPoints.length + m.minimaPoints.length, 0),
-              // [image 256 px, image 128 px] (petit côté) ; le tracker n'utilise que la 2ᵉ.
+              // [image 128 px, image 256 px] (petit côté, inversées ci-dessus) ; le tracker n'utilise que la 2ᵉ.
               tracking: d.trackingData.map((t) => t.points.length),
             };
             if (withPoints) {
