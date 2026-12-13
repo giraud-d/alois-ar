@@ -161,10 +161,16 @@ export async function demarrerAR({ conteneur, paintings, ui, cibles }) {
     prepares.add(i);
 
     // Unité de l'anchor MindAR = largeur de la cible, déjà centrée sur elle.
+    // extension : ce qu'il faut ajouter à la cible de chaque côté pour couvrir
+    // la toile, quand la vidéo n'en montre pas les bords (elle est étirée
+    // d'autant). haut et bas en fraction de la hauteur, gauche et droite de la largeur.
+    const hauteur = painting.height / painting.width;
+    const { haut = 0, bas = 0, gauche = 0, droite = 0 } = REGLAGES.extension ?? painting.extension ?? {};
     const plan = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, painting.height / painting.width),
+      new THREE.PlaneGeometry(1 + gauche + droite, hauteur * (1 + haut + bas)),
       new THREE.MeshBasicMaterial({ map: texture }),
     );
+    plan.position.set((droite - gauche) / 2, (hauteur * (haut - bas)) / 2, 0);
     plan.scale.setScalar(REGLAGES.taille);
     anchor.group.add(plan);
     // Seule la vidéo de la cible courante pilote data-video : la pause tardive

@@ -49,6 +49,10 @@ export const REGLAGES = {
   camera: { width: 1280, height: 720 },
   // Fichier des cibles compilées (surchargeable en ?debug&cibles=… pour comparer).
   cibles: 'assets/targets.mind',
+  // Extension de la vidéo au-delà de la cible ({ haut, bas, gauche, droite },
+  // fractions de la hauteur ou de la largeur), null = celle de paintings.json.
+  // Surcharge ?debug&haut=…&bas=…&gauche=…&droite=… (les côtés absents valent 0).
+  extension: null,
   // Échelle de la vidéo sur la toile (1 = toile entière). Mesure seulement.
   taille: 1,
   guidage: {
@@ -70,6 +74,10 @@ if (DEBUG) {
   }
   if (params.has('champ')) REGLAGES.champCamera = Number(params.get('champ'));
   if (params.has('cibles')) REGLAGES.cibles = `assets/${params.get('cibles').replace(/[^\w.-]/g, '')}`;
+  const cotes = ['haut', 'bas', 'gauche', 'droite'];
+  if (cotes.some((c) => params.has(c))) {
+    REGLAGES.extension = Object.fromEntries(cotes.map((c) => [c, Number(params.get(c) ?? 0)]));
+  }
   if (params.has('taille')) REGLAGES.taille = Number(params.get('taille'));
   if (params.has('reculeApres')) REGLAGES.guidage.reculeApres = Number(params.get('reculeApres'));
 }
